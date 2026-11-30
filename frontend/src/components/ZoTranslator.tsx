@@ -408,7 +408,7 @@ export function ZoTranslator() {
                     </div>
                   )}
                 </div>
-                <div className="flex-1 px-4 py-3">
+                <div className="min-h-[96px] flex-1 px-4 py-3 md:min-h-0">
                   {res && a ? (
                     <>
                       <p className="text-xs text-zomi-muted">{label(res.code)}</p>
