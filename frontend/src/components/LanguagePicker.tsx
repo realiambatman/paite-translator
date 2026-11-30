@@ -172,7 +172,7 @@ export function LanguagePicker({ value, onChange, options, disabled, ariaLabel, 
             openList();
           }
         }}
-        className={`inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-xl border py-1.5 pl-2.5 pr-2 font-serif text-lg font-semibold text-zomi-ink outline-none transition focus-visible:border-zomi-red/40 focus-visible:ring-2 focus-visible:ring-zomi-red/15 disabled:cursor-default disabled:opacity-60 ${
+        className={`inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-xl border font-serif font-semibold ${prominent ? "py-1 pl-2.5 pr-1.5 text-base" : "py-1.5 pl-2.5 pr-2 text-lg"} text-zomi-ink outline-none transition focus-visible:border-zomi-red/40 focus-visible:ring-2 focus-visible:ring-zomi-red/15 disabled:cursor-default disabled:opacity-60 ${
           open
             ? "border-stone-300/70 bg-white"
             : prominent

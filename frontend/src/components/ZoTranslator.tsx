@@ -295,7 +295,7 @@ export function ZoTranslator() {
     <>
     <div className="mt-3 overflow-hidden rounded-2xl border border-stone-300/60 bg-zomi-paper shadow-[0_1px_0_rgb(28_25_23/0.04),0_12px_32px_-16px_rgb(28_25_23/0.18)]">
       {/* The two languages side by side with the swap button between them. */}
-      <div className="flex min-w-0 items-center gap-1 border-b border-stone-300/50 px-3 py-2.5 sm:px-4">
+      <div className="flex min-w-0 items-center gap-1 border-b border-stone-300/50 px-3 py-1.5 sm:px-4">
         <LanguagePicker
           value={source}
           onChange={changeSource}
@@ -309,7 +309,7 @@ export function ZoTranslator() {
           type="button"
           onClick={swap}
           disabled={!ready}
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-zomi-red transition hover:bg-white disabled:opacity-50"
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-zomi-red transition hover:bg-white disabled:opacity-50"
           aria-label="Swap languages"
           title="Swap languages"
         >
@@ -330,7 +330,7 @@ export function ZoTranslator() {
       </div>
       {/* One tap to translate into another language: most visitors never opened the list (owner, 30 Nov 2026). */}
       <div
-        className="flex items-center gap-1.5 overflow-x-auto border-b border-stone-300/50 px-3 py-2 text-sm sm:px-4"
+        className="flex items-center gap-1.5 overflow-x-auto border-b border-stone-300/50 px-3 py-1.5 text-sm sm:px-4"
         role="group"
         aria-label="Translate into"
       >
