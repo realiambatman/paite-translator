@@ -29,13 +29,22 @@ const FIRST_MODEL: ZoModelInfo = {
   ready: true,
   error: null,
 };
-// Sentences to try with one click. Chosen because both models get them right: the Paite ones are wordings the
-// owner confirmed, the Mizo ones were accepted in review, and each comes back as the same English.
+// Sentences to try with one click. Chosen because both models get them right: the first Paite ones are wordings
+// the owner confirmed; the rest are lines from the held-out test that reviewers accepted in both languages and
+// that both models translate into exactly the accepted line (checked 30 Nov 2026 with the site's own decoding).
 const EXAMPLES: { text: string; source: string; target: string }[] = [
   { text: "Good morning, how are you?", source: "en", target: "pck" },
   { text: "Who is this?", source: "en", target: "lus" },
+  { text: "I want to see your face.", source: "en", target: "ctd" },
+  { text: "I know my husband.", source: "en", target: "hmr" },
+  { text: "But you don't understand.", source: "en", target: "zom" },
   { text: "Python a website bawl ding ka zil hi.", source: "pck", target: "en" },
   { text: "Chibai, i dam em?", source: "lus", target: "en" },
+  // one Zo language straight into another
+  { text: "Na gelh ut hia?", source: "pck", target: "lus" },
+  { text: "Hetah hian ka awm ang.", source: "lus", target: "pck" },
+  { text: "Naupangte in zong hih uh hi.", source: "ctd", target: "pck" },
+  { text: "Lungkham kei in.", source: "pck", target: "tcz" },
 ];
 const same = (a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.replace(/\s+/g, " ").trim();
 
@@ -412,7 +421,7 @@ export function ZoTranslator() {
       <span className="text-sm text-zomi-muted">Try:</span>
       {EXAMPLES.map((ex) => (
         <button
-          key={ex.text}
+          key={`${ex.source}>${ex.target}:${ex.text}`}
           type="button"
           onClick={() => tryExample(ex)}
           disabled={!ready || busy}
