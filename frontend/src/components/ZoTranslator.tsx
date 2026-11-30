@@ -46,6 +46,8 @@ const EXAMPLES: { text: string; source: string; target: string }[] = [
   { text: "Naupangte in zong hih uh hi.", source: "ctd", target: "pck" },
   { text: "Lungkham kei in.", source: "pck", target: "tcz" },
 ];
+// the languages offered as one-tap buttons under the language bar, in this order
+const QUICK = ["pck", "lus", "ctd", "hmr", "tcz", "vap", "zom", "smt", "gnb", "cnh", "cfm", "csy", "en"];
 const TYPE_PAUSE_MS = 600;     // translate this long after the last key press
 const LOG_AFTER_MS = 3000;     // log a translation only once the text has stayed unchanged this long
 const same = (a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.replace(/\s+/g, " ").trim();
@@ -296,6 +298,7 @@ export function ZoTranslator() {
           disabled={!ready}
           ariaLabel="The language your text is in"
           className="flex-1"
+          prominent
         />
         <button
           type="button"
@@ -317,7 +320,32 @@ export function ZoTranslator() {
           ariaLabel="The language to translate into"
           align="right"
           className="flex-1"
+          prominent
         />
+      </div>
+      {/* One tap to translate into another language: most visitors never opened the list (owner, 30 Nov 2026). */}
+      <div
+        className="flex items-center gap-1.5 overflow-x-auto border-b border-stone-300/50 px-3 py-2 text-sm sm:px-4"
+        role="group"
+        aria-label="Translate into"
+      >
+        <span className="shrink-0 text-xs text-zomi-muted">Into:</span>
+        {QUICK.filter((c) => c !== source && languages.some((l) => l.code === c)).map((c) => (
+          <button
+            key={c}
+            type="button"
+            onClick={() => setTarget(c)}
+            disabled={!ready}
+            aria-pressed={target === c}
+            className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs transition disabled:opacity-50 ${
+              target === c
+                ? "border-zomi-red bg-zomi-red text-white"
+                : "border-stone-300 bg-white/70 text-zomi-ink hover:border-zomi-red/40 hover:bg-white"
+            }`}
+          >
+            {short(c)}
+          </button>
+        ))}
       </div>
 
       {error && (
@@ -435,11 +463,15 @@ export function ZoTranslator() {
                   </div>
                 )}
               </section>,
-              res && a ? (
-                <div
-                  key={m.id + "-more"}
-                  className={`${place[1]} ${divider} border-b border-l-4 border-b-stone-300 ${accent} md:border-b-0 md:border-t md:border-t-stone-300/70`}
-                >
+              // always there on a wide screen, so each model's column (and its coloured edge) runs to the bottom
+              <div
+                key={m.id + "-more"}
+                className={`${place[1]} ${divider} ${
+                  res && a ? "border-b border-b-stone-300 md:border-t md:border-t-stone-300/70" : "hidden md:block"
+                } border-l-4 ${accent} md:border-b-0`}
+              >
+                {res && a && (
+                <>
                   <p className="px-4 pt-2 text-xs font-semibold text-zomi-muted md:hidden">{m.label}</p>
                   <FeedbackPanel
                     key={`${lastSource}::${m.id}::${res.translation}`}
@@ -460,8 +492,9 @@ export function ZoTranslator() {
                     trigger={fbTrigger[m.id] ?? null}
                     onModeChange={(md) => setFbMode((cur) => (cur[m.id] === md ? cur : { ...cur, [m.id]: md }))}
                   />
-                </div>
-              ) : null,
+                </>
+                )}
+              </div>,
             ];
           })}
         </div>

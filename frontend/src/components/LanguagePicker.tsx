@@ -19,6 +19,8 @@ interface Props {
   /** Which edge of the button the list lines up with. */
   align?: "left" | "right";
   className?: string;
+  /** Always look like a button (border and background), so visitors see the language can be changed. */
+  prominent?: boolean;
 }
 
 const SEARCH_FROM = 8;   // shorter lists need no search box
@@ -31,7 +33,7 @@ const SEARCH_FROM = 8;   // shorter lists need no search box
  * Keyboard: Enter, Space or the down arrow opens it; type to search; arrows move; Enter chooses; Esc closes.
  * On touch screens the search box is not focused on opening, so the on-screen keyboard stays down until it is tapped.
  */
-export function LanguagePicker({ value, onChange, options, disabled, ariaLabel, align = "left", className }: Props) {
+export function LanguagePicker({ value, onChange, options, disabled, ariaLabel, align = "left", className, prominent = false }: Props) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -171,14 +173,18 @@ export function LanguagePicker({ value, onChange, options, disabled, ariaLabel, 
           }
         }}
         className={`inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-xl border py-1.5 pl-2.5 pr-2 font-serif text-lg font-semibold text-zomi-ink outline-none transition focus-visible:border-zomi-red/40 focus-visible:ring-2 focus-visible:ring-zomi-red/15 disabled:cursor-default disabled:opacity-60 ${
-          open ? "border-stone-300/70 bg-white" : "border-transparent bg-transparent hover:bg-white/70"
+          open
+            ? "border-stone-300/70 bg-white"
+            : prominent
+              ? "border-stone-300 bg-white shadow-sm hover:border-zomi-red/40"
+              : "border-transparent bg-transparent hover:bg-white/70"
         }`}
       >
         <span className="truncate">{current?.label ?? value}</span>
         <svg
           aria-hidden
           viewBox="0 0 20 20"
-          className={`h-4 w-4 shrink-0 text-zomi-muted transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
+          className={`h-4 w-4 shrink-0 ${prominent ? "text-zomi-red" : "text-zomi-muted"} transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
           fill="none"
           stroke="currentColor"
           strokeWidth="1.8"
