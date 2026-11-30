@@ -70,6 +70,11 @@ export function ZoTranslator() {
   // after the visitor stops typing. A newer request cancels the one before it, and a translation is written to
   // the log only once it has stayed on screen for LOG_AFTER_MS, so the log does not fill with half-typed words.
   const inFlight = useRef<AbortController | null>(null);
+  // the thumbs-up and "Suggest a fix" buttons sit on each model's name line (owner, 30 Nov) and drive its panel
+  const [fbTrigger, setFbTrigger] = useState<Record<string, { kind: "up" | "fix"; n: number }>>({});
+  const [fbMode, setFbMode] = useState<Record<string, "idle" | "correcting" | "done">>({});
+  const press = (id: string, kind: "up" | "fix") =>
+    setFbTrigger((cur) => ({ ...cur, [id]: { kind, n: (cur[id]?.n ?? 0) + 1 } }));
   const logTimer = useRef<number | null>(null);
   // the save that is waiting for LOG_AFTER_MS; done at once if the visitor votes or leaves the page first
   const pendingLog = useRef<(() => void) | null>(null);
@@ -183,6 +188,8 @@ export function ZoTranslator() {
         : [{ ...FIRST_MODEL, results: r.results, seconds: r.seconds }];
       const withText = got.filter((a) => a.results.length > 0);
       setAnswers(got);
+      setFbTrigger({});
+      setFbMode({});
       setNotEnglish(runSource === "en" && r.source_english === false);
       setLastSource(runText);
       setLastSourceLang(runSource);
@@ -343,7 +350,7 @@ export function ZoTranslator() {
           />
           <div className="flex items-center justify-between gap-2 px-4 pb-2 text-xs text-zomi-muted" aria-live="polite">
             <span>{stateLine}</span>
-            <span>{busy ? "Translating…" : text.trim() ? "Translates as you type" : ""}</span>
+            <span>{busy ? "Translating…" : ""}</span>
           </div>
         </div>
 
@@ -369,11 +376,30 @@ export function ZoTranslator() {
                   vote === m.id ? "bg-emerald-50/60" : ""
                 }`}
               >
-                <div className="flex items-baseline justify-between gap-2 border-b border-stone-300/70 bg-stone-200/40 px-4 py-2">
+                <div className="flex items-center justify-between gap-2 border-b border-stone-300/70 bg-stone-200/40 px-4 py-1.5">
                   <div className="min-w-0">
                     <h3 className="text-sm font-semibold text-zomi-ink">{m.label}</h3>
                   </div>
-                  {a && res && <span className="shrink-0 text-xs text-zomi-muted">{a.seconds.toFixed(1)} s</span>}
+                  {a && res && (fbMode[m.id] ?? "idle") === "idle" && (
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => press(m.id, "up")}
+                        aria-label={`${m.label}: this translation is right`}
+                        title="This translation is right"
+                        className="rounded-full border border-stone-300 bg-white/70 px-2 py-0.5 text-xs text-zomi-ink transition hover:border-emerald-500/60 hover:bg-white"
+                      >
+                        👍
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => press(m.id, "fix")}
+                        className="rounded-full border border-stone-300 bg-white/70 px-2.5 py-0.5 text-xs text-zomi-ink transition hover:border-zomi-red/40 hover:bg-white"
+                      >
+                        Suggest a fix
+                      </button>
+                    </div>
+                  )}
                 </div>
                 <div className="flex-1 px-4 py-3">
                   {res && a ? (
@@ -430,6 +456,9 @@ export function ZoTranslator() {
                     alternatives={res.alternatives ?? []}
                     tgtLabel={label(res.code).split(" (")[0]}
                     onPickAlternative={(alt) => setPicked((cur) => ({ ...cur, [m.id]: alt }))}
+                    hideActions
+                    trigger={fbTrigger[m.id] ?? null}
+                    onModeChange={(md) => setFbMode((cur) => (cur[m.id] === md ? cur : { ...cur, [m.id]: md }))}
                   />
                 </div>
               ) : null,

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { LangCode } from "../services/api";
 import { saveFeedback } from "../services/corrections";
 
@@ -18,6 +18,12 @@ interface Props {
   alternatives: string[];
   tgtLabel: string;
   onPickAlternative: (alt: string) => void;
+  /** Leave out the "Was this right? Yes / Suggest a fix" row: the page shows those buttons elsewhere. */
+  hideActions?: boolean;
+  /** A press of one of those outside buttons: "up" or "fix", with a counter so the same button works twice. */
+  trigger?: { kind: "up" | "fix"; n: number } | null;
+  /** Tells the page when the panel has been answered, so the outside buttons can be hidden. */
+  onModeChange?: (mode: "idle" | "correcting" | "done") => void;
 }
 
 type Mode = "idle" | "correcting" | "sent-up" | "sent-fix" | "sent-pick";
@@ -28,11 +34,20 @@ export function FeedbackPanel({
   alternatives,
   tgtLabel,
   onPickAlternative,
+  hideActions = false,
+  trigger = null,
+  onModeChange,
 }: Props) {
   const [mode, setMode] = useState<Mode>("idle");
   const [draft, setDraft] = useState(outputText);
   const [comment, setComment] = useState("");
   const [sending, setSending] = useState(false);
+  const root = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    onModeChange?.(mode === "idle" ? "idle" : mode === "correcting" ? "correcting" : "done");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode]);
 
   const base = {
     translationId: result.translationId,
@@ -79,12 +94,23 @@ export function FeedbackPanel({
     });
   };
 
+  useEffect(() => {
+    if (!trigger) return;
+    if (trigger.kind === "fix") {
+      startCorrection();
+      // on a phone the box opens below both answers: bring it into view
+      window.setTimeout(() => root.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
+    }
+    else if (mode === "idle") void thumbsUp();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trigger?.n]);
+
   const visibleAlternatives = alternatives.filter(
     (alt) => alt.trim().toLowerCase() !== outputText.trim().toLowerCase(),
   );
 
   return (
-    <div className="border-t border-stone-300/30 px-4 py-3 text-xs">
+    <div ref={root} className="border-t border-stone-300/30 px-4 py-3 text-xs">
       {visibleAlternatives.length > 0 && mode !== "correcting" && (
         <div className="mb-3">
           <p className="mb-1.5 text-zomi-muted">
@@ -105,7 +131,7 @@ export function FeedbackPanel({
         </div>
       )}
 
-      {mode === "idle" && (
+      {mode === "idle" && !hideActions && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-zomi-muted">Was this {tgtLabel} translation right?</span>
           <button
