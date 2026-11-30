@@ -134,22 +134,21 @@ export function ZoTranslator() {
 
   return (
     <div className="mt-3 overflow-hidden rounded-2xl border border-stone-300/60 bg-zomi-paper shadow-[0_1px_0_rgb(28_25_23/0.04),0_12px_32px_-16px_rgb(28_25_23/0.18)]">
-      <div className="flex flex-col gap-3 border-b border-stone-300/50 px-4 py-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="min-w-0">
-          <p className="text-xs uppercase tracking-wide text-zomi-muted">Source</p>
-          <LanguagePicker
-            value={source}
-            onChange={changeSource}
-            options={options}
-            disabled={!ready || busy}
-            ariaLabel="The language your text is in"
-          />
-        </div>
+      {/* The two languages side by side with the swap button between them, as on the Paite tab. */}
+      <div className="flex min-w-0 items-center gap-1 border-b border-stone-300/50 px-3 py-2.5 sm:px-4">
+        <LanguagePicker
+          value={source}
+          onChange={changeSource}
+          options={options}
+          disabled={!ready || busy}
+          ariaLabel="The language your text is in"
+          className="flex-1"
+        />
         <button
           type="button"
           onClick={swap}
           disabled={!ready || busy}
-          className="grid h-9 w-9 shrink-0 place-items-center self-start rounded-full text-zomi-red transition hover:bg-white disabled:opacity-50 sm:self-end"
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-zomi-red transition hover:bg-white disabled:opacity-50"
           aria-label="Swap languages"
           title="Swap languages"
         >
@@ -157,17 +156,15 @@ export function ZoTranslator() {
             <path d="M3 7h12m0 0-3-3m3 3-3 3M17 13H5m0 0 3 3m-3-3 3-3" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </button>
-        <div className="min-w-0">
-          <p className="text-xs uppercase tracking-wide text-zomi-muted">Translate into</p>
-          <LanguagePicker
-            value={target}
-            onChange={setTarget}
-            options={options.filter((o) => o.code !== source)}
-            disabled={!ready || busy}
-            ariaLabel="The language to translate into"
-            align="right"
-          />
-        </div>
+        <LanguagePicker
+          value={target}
+          onChange={setTarget}
+          options={options.filter((o) => o.code !== source)}
+          disabled={!ready || busy}
+          ariaLabel="The language to translate into"
+          align="right"
+          className="flex-1"
+        />
       </div>
 
       {error && (

@@ -603,11 +603,6 @@ export default function App() {
             <h1 className="font-serif text-[1.9rem] font-bold leading-none tracking-tight text-zomi-ink md:text-[2.4rem]">
               Zomi Translator
             </h1>
-            <p className="mt-1.5 max-w-xl text-sm leading-snug text-zomi-muted">
-              English ↔ Paite, with Mizo, Tedim, Hmar, Thadou, Vaiphei,
-              Gangte, Simte and Zou, plus Meitei, Burmese, Hindi and more
-              languages of the Northeast and beyond.
-            </p>
           </div>
           {modelState && (
             <p role="status" aria-live="polite" className={`text-sm ${modelState.tone}`}>
@@ -996,6 +991,11 @@ export default function App() {
             Built for Paite, the most widely spoken Zomi language.
           </h2>
           <div className="space-y-3 text-sm leading-relaxed text-zomi-muted">
+            <p>
+              English ↔ Paite, with Mizo, Tedim, Hmar, Thadou, Vaiphei,
+              Gangte, Simte and Zou, plus Meitei, Burmese, Hindi and more
+              languages of the Northeast and beyond.
+            </p>
             <p>
               Paite is spoken across Manipur, Mizoram, Assam and the Zomi
               diaspora. English ↔ Paite runs on a model trained specifically

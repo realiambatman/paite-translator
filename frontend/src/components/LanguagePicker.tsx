@@ -29,6 +29,7 @@ const SEARCH_FROM = 8;   // shorter lists need no search box
  * covered the page with a plain wheel and on a desktop could not be searched or grouped clearly.
  *
  * Keyboard: Enter, Space or the down arrow opens it; type to search; arrows move; Enter chooses; Esc closes.
+ * On touch screens the search box is not focused on opening, so the on-screen keyboard stays down until it is tapped.
  */
 export function LanguagePicker({ value, onChange, options, disabled, ariaLabel, align = "left", className }: Props) {
   const id = useId();
@@ -92,9 +93,13 @@ export function LanguagePicker({ value, onChange, options, disabled, ariaLabel, 
     close();
   };
 
+  // On a phone or tablet, focusing the search box would bring the keyboard up over the list every time it
+  // opens; there the list itself takes the focus and the search box waits for a tap. With a mouse or a
+  // physical keyboard the search box is focused, so typing searches at once.
   useLayoutEffect(() => {
     if (!open) return;
-    (searchable ? searchRef.current : panelRef.current)?.focus();
+    const touch = window.matchMedia?.("(pointer: coarse)").matches;
+    (searchable && !touch ? searchRef.current : panelRef.current)?.focus();
   }, [open, searchable]);
 
   useEffect(() => {
