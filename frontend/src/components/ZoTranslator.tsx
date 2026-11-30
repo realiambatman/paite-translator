@@ -29,6 +29,14 @@ const FIRST_MODEL: ZoModelInfo = {
   ready: true,
   error: null,
 };
+// Sentences to try with one click. Chosen because both models get them right: the Paite ones are wordings the
+// owner confirmed, the Mizo ones were accepted in review, and each comes back as the same English.
+const EXAMPLES: { text: string; source: string; target: string }[] = [
+  { text: "Good morning, how are you?", source: "en", target: "pck" },
+  { text: "Who is this?", source: "en", target: "lus" },
+  { text: "Python a website bawl ding ka zil hi.", source: "pck", target: "en" },
+  { text: "Chibai, i dam em?", source: "lus", target: "en" },
+];
 const same = (a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.replace(/\s+/g, " ").trim();
 
 type VoteState = "idle" | "sending" | "saved" | "failed";
@@ -41,6 +49,10 @@ export function ZoTranslator() {
   const [answers, setAnswers] = useState<ZoModelAnswer[]>([]);
   const [logIds, setLogIds] = useState<Record<string, string | null>>({});
   const [picked, setPicked] = useState<Record<string, string>>({});   // a candidate the visitor chose instead
+  // When the models' first answers are word for word the same, one of them shows its next-best wording instead
+  // (owner, 30 Nov: "on exact same result why not use suggestion as main answer"), so there are two lines to
+  // compare. model id -> the wording shown in place of its first answer.
+  const [second, setSecond] = useState<Record<string, string>>({});
   const [vote, setVote] = useState<string | null>(null);              // a model id, "same" or "neither"
   const [voteState, setVoteState] = useState<VoteState>("idle");
   const [lastSource, setLastSource] = useState("");
@@ -91,13 +103,15 @@ export function ZoTranslator() {
   const short = (code: string) => label(code).split(" (")[0];
 
   const answered = answers.filter((a) => a.results.length > 0);
-  const shown = (a: ZoModelAnswer) => picked[a.id] ?? a.results[0].translation;
-  const identical = answered.length > 1 && answered.every((a) => same(a.results[0].translation, answered[0].results[0].translation));
+  const base = (a: ZoModelAnswer) => second[a.id] ?? a.results[0].translation;   // what the column shows by itself
+  const shown = (a: ZoModelAnswer) => picked[a.id] ?? base(a);
+  const identical = answered.length > 1 && answered.every((a) => same(base(a), base(answered[0])));
 
   const clearAnswers = () => {
     setAnswers([]);
     setLogIds({});
     setPicked({});
+    setSecond({});
     setVote(null);
     setVoteState("idle");
     setNotEnglish(false);
@@ -122,37 +136,55 @@ export function ZoTranslator() {
     clearAnswers();
   };
 
-  const run = async () => {
-    if (!text.trim() || busy || target === source) return;
+  // with: an example's own text and languages (the state has not caught up yet when an example is clicked)
+  const run = async (use?: { text: string; source: string; target: string }) => {
+    const { text: runText, source: runSource, target: runTarget } = use ?? { text, source, target };
+    if (!runText.trim() || busy || runTarget === runSource) return;
     setBusy(true);
     setError(null);
     try {
-      const r = await translateZo(text, source, [target]);
+      const r = await translateZo(runText, runSource, [runTarget]);
       // a server from before the side-by-side page answers with the first model only
       const got: ZoModelAnswer[] = r.models?.length
         ? r.models
         : [{ ...FIRST_MODEL, results: r.results, seconds: r.seconds }];
+      // The same first answer from every model: the last model that has another wording shows that one.
+      const withText = got.filter((a) => a.results.length > 0);
+      const swap: Record<string, string> = {};
+      if (withText.length > 1 && withText.every((a) => same(a.results[0].translation, withText[0].results[0].translation))) {
+        for (const a of [...withText].reverse()) {
+          const other = (a.results[0].alternatives ?? []).find((alt) => !same(alt, a.results[0].translation));
+          if (other) {
+            swap[a.id] = other;
+            break;
+          }
+        }
+      }
+      const first = (a: ZoModelAnswer) => swap[a.id] ?? a.results[0].translation;
+      // the other candidates of a model: everything it offered except the line its column shows
+      const others = (a: ZoModelAnswer) =>
+        [a.results[0].translation, ...(a.results[0].alternatives ?? [])].filter((t) => !same(t, first(a)));
       setAnswers(got);
-      setNotEnglish(fromEnglish && r.source_english === false);
-      setLastSource(text);
-      setLastSourceLang(source);
+      setSecond(swap);
+      setNotEnglish(runSource === "en" && r.source_english === false);
+      setLastSource(runText);
+      setLastSourceLang(runSource);
       setLogIds({});
       setPicked({});
       setVote(null);
       setVoteState("idle");
       // each model's translation is logged on its own, so it can be rated and corrected on its own in the
-      // admin panel
-      const withText = got.filter((a) => a.results.length > 0);
+      // admin panel; the line logged is the one its column shows
       const ids = await Promise.all(
         withText.map((a) =>
           saveTranslationLog({
-            srcLang: source,
+            srcLang: runSource,
             tgtLang: a.results[0].code,
-            srcText: text.slice(0, 1000),
-            tgtText: a.results[0].translation.slice(0, 1500),
+            srcText: runText.slice(0, 1000),
+            tgtText: first(a).slice(0, 1500),
             route: a.route || ZO_ROUTE,
             source: "text",
-            alternatives: a.results[0].alternatives ?? [],
+            alternatives: others(a),
           }),
         ),
       );
@@ -164,6 +196,14 @@ export function ZoTranslator() {
     }
   };
 
+  const tryExample = (ex: (typeof EXAMPLES)[number]) => {
+    if (busy) return;
+    setSource(ex.source);
+    setTarget(ex.target);
+    setText(ex.text);
+    void run(ex);
+  };
+
   const prefer = async (choice: string) => {
     if (voteState === "sending" || answered.length < 2) return;
     setVote(choice);
@@ -173,7 +213,7 @@ export function ZoTranslator() {
         srcLang: lastSourceLang,
         tgtLang: answered[0].results[0].code,
         srcText: lastSource,
-        outputs: answered.map((a) => ({ model: a.id, label: a.label, text: a.results[0].translation })),
+        outputs: answered.map((a) => ({ model: a.id, label: a.label, text: base(a) })),
         preferred: choice,
       });
       setVoteState("saved");
@@ -196,6 +236,7 @@ export function ZoTranslator() {
   const chosen = "border-emerald-600/50 bg-emerald-50 text-emerald-900";
 
   return (
+    <>
     <div className="mt-3 overflow-hidden rounded-2xl border border-stone-300/60 bg-zomi-paper shadow-[0_1px_0_rgb(28_25_23/0.04),0_12px_32px_-16px_rgb(28_25_23/0.18)]">
       {/* The two languages side by side with the swap button between them. */}
       <div className="flex min-w-0 items-center gap-1 border-b border-stone-300/50 px-3 py-2.5 sm:px-4">
@@ -296,6 +337,11 @@ export function ZoTranslator() {
                   <>
                     <p className="text-xs text-zomi-muted">{label(res.code)}</p>
                     <p className="whitespace-pre-wrap text-[1.05rem] leading-relaxed text-zomi-ink">{shown(a)}</p>
+                    {second[m.id] && (
+                      <p className="mt-1.5 text-xs leading-snug text-zomi-muted">
+                        Its second choice. Its first was the same as the other model's.
+                      </p>
+                    )}
                   </>
                 ) : failed ? (
                   <p className="text-sm text-zomi-red-dark">This model did not answer. The other one still works.</p>
@@ -327,18 +373,18 @@ export function ZoTranslator() {
                     </div>
                   )}
                   <FeedbackPanel
-                    key={`${lastSource}::${m.id}::${res.translation}`}
+                    key={`${lastSource}::${m.id}::${base(a)}`}
                     result={{
                       srcText: lastSource,
                       srcLang: lastSourceLang,
                       tgtLang: res.code,
-                      translation: res.translation,
+                      translation: base(a),
                       route: a.route || ZO_ROUTE,
                       pivotEnglish: null,
                       translationId: logIds[m.id] ?? null,
                     }}
                     outputText={shown(a)}
-                    alternatives={res.alternatives ?? []}
+                    alternatives={[res.translation, ...(res.alternatives ?? [])].filter((t) => !same(t, base(a)))}
                     tgtLabel={label(res.code).split(" (")[0]}
                     onPickAlternative={(alt) => setPicked((cur) => ({ ...cur, [m.id]: alt }))}
                   />
@@ -386,5 +432,24 @@ export function ZoTranslator() {
         </div>
       )}
     </div>
+
+    <section className="mt-5 flex flex-wrap items-center gap-2" aria-label="Examples to try">
+      <span className="text-sm text-zomi-muted">Try:</span>
+      {EXAMPLES.map((ex) => (
+        <button
+          key={ex.text}
+          type="button"
+          onClick={() => tryExample(ex)}
+          disabled={!ready || busy}
+          className="max-w-full truncate rounded-full border border-stone-300/60 bg-white/60 px-3.5 py-1.5 text-sm text-zomi-ink transition hover:border-zomi-red/40 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {ex.text}
+          <span className="ml-2 text-xs text-zomi-muted">
+            {short(ex.source)} → {short(ex.target)}
+          </span>
+        </button>
+      ))}
+    </section>
+    </>
   );
 }

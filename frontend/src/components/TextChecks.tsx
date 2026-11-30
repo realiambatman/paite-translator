@@ -10,14 +10,25 @@ import {
 // The four small text classifiers (sensix-zo/zo-classifiers), to try: each reads one line and gives it a
 // label. They are tables of letter-runs, not neural networks, so they answer at once. Every line of the
 // visitor's text is checked on its own, because that is how they were trained.
-// Real lines, not written for this page: a Paite Bible verse (the model card's own example), a sentence from a
-// Mizo newspaper in our corpus, plain English, and a website's menu.
-const EXAMPLE = [
-  "A tung in Pathian in lei leh van a siam.",
-  "Sawrkar kan duh chhan hi ram leh hnam tihhmasawn kan duh vang, mi tana rawngbawl kan duh vang ni se.",
-  "Thank you very much for coming today.",
-  "Home | About us | Contact",
-].join("\n");
+// Lines to try with one click. All are real text of known origin, not written for this page, and all are ones
+// the four models label correctly: Bible verses and a newspaper sentence from our corpus, and one line that our
+// own translation model wrote (so "machine-made" is the right answer for it).
+const EXAMPLES: { what: string; text: string }[] = [
+  {
+    what: "Paite, Bible",
+    text: "Na thu a kiang uah ka peta hi; khovel in amau a hua a, khovel a a hihlouh ziak un, kei khovel a ka hihlouh mah bang in.",
+  },
+  { what: "Tedim, Bible", text: "Judah in a tapa masa Er-a' dingin zi khat la a, tuanu' min Tamar ahi hi." },
+  {
+    what: "Hmar, Bible",
+    text: "A lu le a sam chu berâm hmul vâr angin a vâr a, vûr ang elin; a mithai chu meichawk ang a nih.",
+  },
+  {
+    what: "Mizo, news",
+    text: "Aizawl district-ah kuminah January 1 aṭanga February 7 thlengin thubuai 182 ziah luh a ni tawh.",
+  },
+  { what: "Paite, written by a model", text: "Heutupa, ka thei kei, na gen dan… muh ding ka ngaihtuah kei." },
+];
 
 const percent = (x: number) => `${Math.round(x * 100)}%`;
 
@@ -132,17 +143,6 @@ export function TextChecks() {
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => {
-              setText(EXAMPLE);
-              void run(EXAMPLE);
-            }}
-            disabled={!ready || busy}
-            className="rounded-full border border-stone-300/60 bg-white/60 px-4 py-2 text-sm text-zomi-ink transition hover:border-zomi-red/40 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Try four example lines
-          </button>
-          <button
-            type="button"
             onClick={() => void run()}
             disabled={!ready || busy || !text.trim()}
             className="rounded-full bg-zomi-red px-5 py-2 text-sm font-semibold text-white transition hover:bg-zomi-red-dark disabled:cursor-not-allowed disabled:opacity-50"
@@ -150,6 +150,25 @@ export function TextChecks() {
             {busy ? "Checking…" : "Check the lines"}
           </button>
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 border-b border-stone-300/50 px-4 py-3" aria-label="Examples to try">
+        <span className="text-sm text-zomi-muted">Try:</span>
+        {EXAMPLES.map((ex) => (
+          <button
+            key={ex.what}
+            type="button"
+            onClick={() => {
+              setText(ex.text);
+              void run(ex.text);
+            }}
+            disabled={!ready || busy}
+            title={ex.text}
+            className="rounded-full border border-stone-300/60 bg-white/60 px-3.5 py-1.5 text-sm text-zomi-ink transition hover:border-zomi-red/40 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {ex.what}
+          </button>
+        ))}
       </div>
 
       {lines.length > 0 && (
