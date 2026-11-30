@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LanguagePicker, type PickerOption } from "./LanguagePicker";
 import {
   fetchZoStatus,
@@ -46,6 +46,8 @@ const EXAMPLES: { text: string; source: string; target: string }[] = [
   { text: "Naupangte in zong hih uh hi.", source: "ctd", target: "pck" },
   { text: "Lungkham kei in.", source: "pck", target: "tcz" },
 ];
+const TYPE_PAUSE_MS = 600;     // translate this long after the last key press
+const LOG_AFTER_MS = 3000;     // log a translation only once the text has stayed unchanged this long
 const same = (a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.replace(/\s+/g, " ").trim();
 
 type VoteState = "idle" | "sending" | "saved" | "failed";
@@ -64,6 +66,27 @@ export function ZoTranslator() {
   const [lastSourceLang, setLastSourceLang] = useState("en");
   const [notEnglish, setNotEnglish] = useState(false);   // source was English, but the text was not
   const [busy, setBusy] = useState(false);
+  // Live translation, as on Google Translate (owner, 30 Nov 2026): no button; the text is translated a moment
+  // after the visitor stops typing. A newer request cancels the one before it, and a translation is written to
+  // the log only once it has stayed on screen for LOG_AFTER_MS, so the log does not fill with half-typed words.
+  const inFlight = useRef<AbortController | null>(null);
+  const logTimer = useRef<number | null>(null);
+  // the save that is waiting for LOG_AFTER_MS; done at once if the visitor votes or leaves the page first
+  const pendingLog = useRef<(() => void) | null>(null);
+  const flushLog = () => {
+    if (logTimer.current) window.clearTimeout(logTimer.current);
+    logTimer.current = null;
+    const f = pendingLog.current;
+    pendingLog.current = null;
+    f?.();
+  };
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === "hidden") flushLog();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    return () => document.removeEventListener("visibilitychange", onHide);
+  }, []);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -132,7 +155,6 @@ export function ZoTranslator() {
   // Swap the two languages; the translation the visitor preferred (else the first one) becomes the text to
   // translate back.
   const swap = () => {
-    if (busy) return;
     const from = answered.find((a) => a.id === vote) ?? answered[0];
     const back = from ? shown(from) : "";
     setSource(target);
@@ -144,11 +166,17 @@ export function ZoTranslator() {
   // with: an example's own text and languages (the state has not caught up yet when an example is clicked)
   const run = async (use?: { text: string; source: string; target: string }) => {
     const { text: runText, source: runSource, target: runTarget } = use ?? { text, source, target };
-    if (!runText.trim() || busy || runTarget === runSource) return;
+    if (!runText.trim() || runTarget === runSource) return;
+    inFlight.current?.abort();
+    const ctl = new AbortController();
+    inFlight.current = ctl;
+    if (logTimer.current) window.clearTimeout(logTimer.current);   // the text changed: the old one is not saved
+    pendingLog.current = null;
     setBusy(true);
     setError(null);
     try {
-      const r = await translateZo(runText, runSource, [runTarget]);
+      const r = await translateZo(runText, runSource, [runTarget], ctl.signal);
+      if (ctl.signal.aborted) return;
       // a server from before the side-by-side page answers with the first model only
       const got: ZoModelAnswer[] = r.models?.length
         ? r.models
@@ -163,38 +191,63 @@ export function ZoTranslator() {
       setVote(null);
       setVoteState("idle");
       // each model's translation is logged on its own, so it can be rated and corrected on its own in the
-      // admin panel
-      const ids = await Promise.all(
-        withText.map((a) =>
-          saveTranslationLog({
-            srcLang: runSource,
-            tgtLang: a.results[0].code,
-            srcText: runText.slice(0, 1000),
-            tgtText: a.results[0].translation.slice(0, 1500),
-            route: a.route || ZO_ROUTE,
-            source: "text",
-            alternatives: a.results[0].alternatives ?? [],
-          }),
-        ),
-      );
-      setLogIds(Object.fromEntries(withText.map((a, i) => [a.id, ids[i]])));
+      // admin panel; only once the visitor has stopped changing the text
+      const save = async () => {
+        const ids = await Promise.all(
+          withText.map((a) =>
+            saveTranslationLog({
+              srcLang: runSource,
+              tgtLang: a.results[0].code,
+              srcText: runText.slice(0, 1000),
+              tgtText: a.results[0].translation.slice(0, 1500),
+              route: a.route || ZO_ROUTE,
+              source: "text",
+              alternatives: a.results[0].alternatives ?? [],
+            }),
+          ),
+        );
+        if (inFlight.current === ctl) setLogIds(Object.fromEntries(withText.map((a, i) => [a.id, ids[i]])));
+      };
+      pendingLog.current = () => void save();
+      logTimer.current = window.setTimeout(flushLog, LOG_AFTER_MS);
     } catch (e) {
+      if (ctl.signal.aborted) return;
       setError(e instanceof Error ? e.message : "Translation failed. Please try again.");
     } finally {
-      setBusy(false);
+      if (inFlight.current === ctl) setBusy(false);
     }
   };
 
+  // Translate a moment after the text or a language changes; an empty box clears the answers.
+  useEffect(() => {
+    if (!status?.ready) return;
+    if (!text.trim()) {
+      inFlight.current?.abort();
+      if (logTimer.current) window.clearTimeout(logTimer.current);
+      pendingLog.current = null;
+      setBusy(false);
+      clearAnswers();
+      return;
+    }
+    if (text === lastSource && source === lastSourceLang && answers[0]?.results[0]?.code === target) return;
+    // still typing: the translation on screen is not the final one, so it is not saved
+    if (logTimer.current) window.clearTimeout(logTimer.current);
+    logTimer.current = null;
+    pendingLog.current = null;
+    const t = window.setTimeout(() => void run({ text, source, target }), TYPE_PAUSE_MS);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text, source, target, status?.ready]);
+
   const tryExample = (ex: (typeof EXAMPLES)[number]) => {
-    if (busy) return;
     setSource(ex.source);
     setTarget(ex.target);
-    setText(ex.text);
-    void run(ex);
+    setText(ex.text);      // the live translation picks it up
   };
 
   const prefer = async (choice: string) => {
     if (voteState === "sending" || answered.length < 2) return;
+    flushLog();      // a vote means the visitor is done with this text: save it now
     setVote(choice);
     setVoteState("sending");
     try {
@@ -233,14 +286,14 @@ export function ZoTranslator() {
           value={source}
           onChange={changeSource}
           options={options}
-          disabled={!ready || busy}
+          disabled={!ready}
           ariaLabel="The language your text is in"
           className="flex-1"
         />
         <button
           type="button"
           onClick={swap}
-          disabled={!ready || busy}
+          disabled={!ready}
           className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-zomi-red transition hover:bg-white disabled:opacity-50"
           aria-label="Swap languages"
           title="Swap languages"
@@ -253,7 +306,7 @@ export function ZoTranslator() {
           value={target}
           onChange={setTarget}
           options={options.filter((o) => o.code !== source)}
-          disabled={!ready || busy}
+          disabled={!ready}
           ariaLabel="The language to translate into"
           align="right"
           className="flex-1"
@@ -282,23 +335,13 @@ export function ZoTranslator() {
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void run();
-            }}
             placeholder={fromEnglish ? "Type English text here." : `Type ${short(source)} text here.`}
             aria-label="Text to translate"
-            className="block min-h-[160px] w-full flex-1 resize-y bg-transparent px-4 py-3 text-[1.05rem] leading-relaxed text-zomi-ink outline-none placeholder:text-zomi-muted/70 lg:min-h-[240px]"
+            className="block min-h-[120px] w-full flex-1 resize-y bg-transparent px-4 py-3 text-[1.05rem] leading-relaxed text-zomi-ink outline-none placeholder:text-zomi-muted/70 lg:min-h-[180px]"
           />
-          <div className="flex items-center justify-between gap-2 px-4 pb-3">
-            <span className="text-xs text-zomi-muted">{stateLine}</span>
-            <button
-              type="button"
-              onClick={() => void run()}
-              disabled={!ready || busy || !text.trim() || target === source}
-              className="rounded-full bg-zomi-red px-5 py-2 text-sm font-semibold text-white transition hover:bg-zomi-red-dark disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {busy ? "Translating…" : "Translate"}
-            </button>
+          <div className="flex items-center justify-between gap-2 px-4 pb-2 text-xs text-zomi-muted" aria-live="polite">
+            <span>{stateLine}</span>
+            <span>{busy ? "Translating…" : text.trim() ? "Translates as you type" : ""}</span>
           </div>
         </div>
 
@@ -310,7 +353,7 @@ export function ZoTranslator() {
             <section
               key={m.id}
               aria-label={m.label}
-              className={`flex min-h-[200px] flex-col border-stone-300/50 lg:min-h-[240px] ${
+              className={`flex min-h-[160px] flex-col border-stone-300/50 lg:min-h-[180px] ${
                 i < models.length - 1 ? "border-b md:border-b-0 md:border-r" : ""
               } ${vote === m.id ? "bg-emerald-50/50" : ""}`}
             >
@@ -424,7 +467,7 @@ export function ZoTranslator() {
           key={`${ex.source}>${ex.target}:${ex.text}`}
           type="button"
           onClick={() => tryExample(ex)}
-          disabled={!ready || busy}
+          disabled={!ready}
           className="max-w-full truncate rounded-full border border-stone-300/60 bg-white/60 px-3.5 py-1.5 text-sm text-zomi-ink transition hover:border-zomi-red/40 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
         >
           {ex.text}

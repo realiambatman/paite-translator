@@ -426,9 +426,15 @@ export function fetchZoStatus(): Promise<ZoStatus> {
  * english_only is true when the source said English but the text was not, and the server therefore answered
  * in English only.
  */
-export function translateZo(text: string, source: string, targets: string[]): Promise<ZoTranslation> {
+export function translateZo(
+  text: string,
+  source: string,
+  targets: string[],
+  signal?: AbortSignal,
+): Promise<ZoTranslation> {
   return request("/api/zo/translate", {
     method: "POST",
+    signal,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text, source, target: targets[0] ?? "en", extra: targets.slice(1) }),
   });
