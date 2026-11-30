@@ -325,11 +325,13 @@ export function ZoTranslator() {
         </p>
       )}
 
-      {/* Your text, then one column for each model. Narrow screens stack them. */}
-      <div className={`grid ${models.length > 1 ? "md:grid-cols-2 lg:grid-cols-3" : "md:grid-cols-2"}`}>
+      {/* Your text, then the models. On a wide screen each model is a column (its answer above, its suggestions and
+          feedback below). On a phone the two answers come first, one under the other, so the second model is not
+          missed below the first one's suggestions; the suggestions and feedback follow (owner, 30 Nov 2026). */}
+      <div className={`grid ${models.length > 1 ? "lg:grid-cols-3" : "md:grid-cols-2"}`}>
         <div
-          className={`flex flex-col border-b border-stone-300/50 ${
-            models.length > 1 ? "md:col-span-2 lg:col-span-1 lg:border-b-0 lg:border-r" : "md:border-b-0 md:border-r"
+          className={`flex flex-col border-b border-stone-300 ${
+            models.length > 1 ? "lg:border-b-0 lg:border-r" : "md:border-b-0 md:border-r"
           }`}
         >
           <textarea
@@ -337,7 +339,7 @@ export function ZoTranslator() {
             onChange={(e) => setText(e.target.value)}
             placeholder={fromEnglish ? "Type English text here." : `Type ${short(source)} text here.`}
             aria-label="Text to translate"
-            className="block min-h-[120px] w-full flex-1 resize-y bg-transparent px-4 py-3 text-[1.05rem] leading-relaxed text-zomi-ink outline-none placeholder:text-zomi-muted/70 lg:min-h-[180px]"
+            className="block min-h-[110px] w-full flex-1 resize-y bg-transparent px-4 py-3 text-[1.05rem] leading-relaxed text-zomi-ink outline-none placeholder:text-zomi-muted/70 lg:min-h-[180px]"
           />
           <div className="flex items-center justify-between gap-2 px-4 pb-2 text-xs text-zomi-muted" aria-live="polite">
             <span>{stateLine}</span>
@@ -345,60 +347,75 @@ export function ZoTranslator() {
           </div>
         </div>
 
-        {models.map((m, i) => {
-          const a = answers.find((x) => x.id === m.id);
-          const res = a && a.results.length > 0 ? a.results[0] : null;
-          const failed = a?.error || (!a && m.error);
-          return (
-            <section
-              key={m.id}
-              aria-label={m.label}
-              className={`flex min-h-[160px] flex-col border-stone-300/50 lg:min-h-[180px] ${
-                i < models.length - 1 ? "border-b md:border-b-0 md:border-r" : ""
-              } ${vote === m.id ? "bg-emerald-50/50" : ""}`}
-            >
-              <div className="px-4 pt-3">
-                <div className="flex items-baseline justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-zomi-ink">{m.label}</h3>
+        <div
+          className={`grid ${models.length > 1 ? "md:grid-cols-2 lg:col-span-2" : ""} md:grid-rows-[auto_1fr]`}
+        >
+          {models.map((m, i) => {
+            const a = answers.find((x) => x.id === m.id);
+            const res = a && a.results.length > 0 ? a.results[0] : null;
+            const failed = a?.error || (!a && m.error);
+            // where each part goes: phone = answers first, then extras; wide screen = one column per model
+            const place = [
+              ["order-1 md:order-none md:col-start-1 md:row-start-1", "order-3 md:order-none md:col-start-1 md:row-start-2"],
+              ["order-2 md:order-none md:col-start-2 md:row-start-1", "order-4 md:order-none md:col-start-2 md:row-start-2"],
+            ][Math.min(i, 1)];
+            const divider = i < models.length - 1 ? "md:border-r md:border-stone-300" : "";
+            const accent = i === 0 ? "border-l-stone-400" : "border-l-zomi-red";
+            return [
+              <section
+                key={m.id}
+                aria-label={m.label}
+                className={`${place[0]} ${divider} flex flex-col border-b border-l-4 border-b-stone-300 ${accent} md:border-b-0 ${
+                  vote === m.id ? "bg-emerald-50/60" : ""
+                }`}
+              >
+                <div className="flex items-baseline justify-between gap-2 border-b border-stone-300/70 bg-stone-200/40 px-4 py-2">
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-semibold text-zomi-ink">{m.label}</h3>
+                    <p className="hidden text-xs leading-snug text-zomi-muted md:block">{m.note}</p>
+                  </div>
                   {a && res && <span className="shrink-0 text-xs text-zomi-muted">{a.seconds.toFixed(1)} s</span>}
                 </div>
-                <p className="text-xs leading-snug text-zomi-muted">{m.note}</p>
-              </div>
-              <div className="flex-1 px-4 py-3">
-                {res && a ? (
-                  <>
-                    <p className="text-xs text-zomi-muted">{label(res.code)}</p>
-                    <p className="whitespace-pre-wrap text-[1.05rem] leading-relaxed text-zomi-ink">{shown(a)}</p>
-                  </>
-                ) : failed ? (
-                  <p className="text-sm text-zomi-red-dark">This model did not answer. The other one still works.</p>
-                ) : !m.ready ? (
-                  <p className="text-sm text-zomi-muted">This model is still loading on the server…</p>
-                ) : (
-                  <p className="text-sm text-zomi-muted">
-                    {busy ? "Translating…" : "This model's translation appears here."}
-                  </p>
-                )}
-              </div>
-              {res && a && (
-                <>
-                  {answered.length > 1 && !identical && (
-                    <div className="px-4 pb-3">
-                      <button
-                        type="button"
-                        onClick={() => void prefer(m.id)}
-                        disabled={voteState === "sending"}
-                        aria-pressed={vote === m.id}
-                        className={`rounded-full border px-3.5 py-1.5 text-sm font-medium transition disabled:opacity-60 ${
-                          vote === m.id
-                            ? chosen
-                            : "border-zomi-red/40 bg-white text-zomi-red-dark hover:bg-zomi-red hover:text-white"
-                        }`}
-                      >
-                        {vote === m.id ? "✓ You prefer this one" : "I prefer this one"}
-                      </button>
-                    </div>
+                <div className="flex-1 px-4 py-3">
+                  {res && a ? (
+                    <>
+                      <p className="text-xs text-zomi-muted">{label(res.code)}</p>
+                      <p className="whitespace-pre-wrap text-[1.05rem] leading-relaxed text-zomi-ink">{shown(a)}</p>
+                    </>
+                  ) : failed ? (
+                    <p className="text-sm text-zomi-red-dark">This model did not answer. The other one still works.</p>
+                  ) : !m.ready ? (
+                    <p className="text-sm text-zomi-muted">This model is still loading on the server…</p>
+                  ) : (
+                    <p className="text-sm text-zomi-muted">
+                      {busy ? "Translating…" : "This model's translation appears here."}
+                    </p>
                   )}
+                </div>
+                {res && a && answered.length > 1 && !identical && (
+                  <div className="px-4 pb-3">
+                    <button
+                      type="button"
+                      onClick={() => void prefer(m.id)}
+                      disabled={voteState === "sending"}
+                      aria-pressed={vote === m.id}
+                      className={`rounded-full border px-3.5 py-1.5 text-sm font-medium transition disabled:opacity-60 ${
+                        vote === m.id
+                          ? chosen
+                          : "border-zomi-red/40 bg-white text-zomi-red-dark hover:bg-zomi-red hover:text-white"
+                      }`}
+                    >
+                      {vote === m.id ? "✓ You prefer this one" : "I prefer this one"}
+                    </button>
+                  </div>
+                )}
+              </section>,
+              res && a ? (
+                <div
+                  key={m.id + "-more"}
+                  className={`${place[1]} ${divider} border-b border-l-4 border-b-stone-300 ${accent} md:border-b-0 md:border-t md:border-t-stone-300/70`}
+                >
+                  <p className="px-4 pt-2 text-xs font-semibold text-zomi-muted md:hidden">{m.label}</p>
                   <FeedbackPanel
                     key={`${lastSource}::${m.id}::${res.translation}`}
                     result={{
@@ -415,16 +432,16 @@ export function ZoTranslator() {
                     tgtLabel={label(res.code).split(" (")[0]}
                     onPickAlternative={(alt) => setPicked((cur) => ({ ...cur, [m.id]: alt }))}
                   />
-                </>
-              )}
-            </section>
-          );
-        })}
+                </div>
+              ) : null,
+            ];
+          })}
+        </div>
       </div>
 
       {answered.length > 1 && (
         <div
-          className="flex flex-wrap items-center gap-2 border-t border-stone-300/50 px-4 py-2.5 text-xs text-zomi-muted"
+          className="flex flex-wrap items-center gap-2 border-t border-stone-300 px-4 py-2.5 text-xs text-zomi-muted"
           aria-live="polite"
         >
           {identical ? (
