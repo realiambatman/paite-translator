@@ -284,7 +284,7 @@ OWN_MODEL_ROUTE = "own-125m"          # translations from our own Zo-languages m
 
 
 def _is_own(route) -> bool:
-    """Our own Zo models: "own-125m" (small) and, since 30 Nov 2026, "own-125m-ft1" (small, fine-tuned)."""
+    """Our own Zo models: "own-125m" (small) and, since 30 Nov 2026, "own-125m-ft1" (small v2: the fine-tune on reviewed lines)."""
     return isinstance(route, str) and route.startswith("own-")
 ALL_DOCS_TTL_SECONDS = 120            # filtering reads every entry; keep them briefly so typing does not re-read
 _all_docs: dict[str, Any] = {"t": 0.0, "docs": []}

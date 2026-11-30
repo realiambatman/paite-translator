@@ -276,7 +276,7 @@ export function CorrectionsTab({
             </span>
             {group.route?.startsWith("own-") && (
               <span className="rounded-full bg-zomi-gold/15 px-2 py-0.5 text-zomi-ink">
-                {group.route === "own-125m-ft1" ? "Zo small, fine-tuned" : "Zo small"}
+                {group.route === "own-125m-ft1" ? "Zo small v2" : "Zo small"}
               </span>
             )}
             {group.thumbsUp + group.thumbsDown > 0 && (

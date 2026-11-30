@@ -13,7 +13,8 @@ and falls back to the PyTorch model when that copy is missing or does not load (
 Two models are loaded and every request is answered by both, side by side (30 Nov 2026), so visitors can say
 which they prefer:
   small      zo-translate-small as trained from scratch
-  small-ft   the same model after one more pass over lines that reviewers checked and corrected
+  small-ft   shown as "Zo small v2" (owner, 30 Nov): the same model after one more pass over lines that
+             reviewers checked and corrected
              (sensix-zo/zo-translate-small-ft-reviewed-v1). ZO_FT_ENABLED=0 leaves it out.
 """
 
@@ -203,7 +204,7 @@ class ZoModel:
 
 zo = ZoModel("small", "Zo small", "Trained from scratch on Zo text.", "own-125m",
              ZO_MODEL_REPO, ZO_MODEL_PATH_FILE, ZO_CT2_MODEL_REPO, ZO_CT2_PATH_FILE)
-zo_ft = ZoModel("small-ft", "Zo small, fine-tuned", "The same model after one more pass over lines that "
+zo_ft = ZoModel("small-ft", "Zo small v2", "The same model after one more pass over lines that "
                 "reviewers checked and corrected.", "own-125m-ft1",
                 ZO_FT_MODEL_REPO, ZO_FT_MODEL_PATH_FILE, ZO_FT_CT2_MODEL_REPO, ZO_FT_CT2_PATH_FILE)
 MODELS: list[ZoModel] = [zo] + ([zo_ft] if ZO_FT_ENABLED else [])
