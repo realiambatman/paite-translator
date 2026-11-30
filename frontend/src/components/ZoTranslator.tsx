@@ -50,8 +50,6 @@ const NAMES: Record<string, string> = {
   en: "English", pck: "Paite", lus: "Mizo", ctd: "Tedim", hmr: "Hmar", tcz: "Thadou", vap: "Vaiphei", zom: "Zou",
   smt: "Simte", gnb: "Gangte", cnh: "Hakha", cfm: "Falam", csy: "Siyin",
 };
-// the languages offered as one-tap buttons under the language bar, in this order
-const QUICK = ["pck", "lus", "ctd", "hmr", "tcz", "vap", "zom", "smt", "gnb", "cnh", "cfm", "csy", "en"];
 const TYPE_PAUSE_MS = 600;     // translate this long after the last key press
 const LOG_AFTER_MS = 3000;     // log a translation only once the text has stayed unchanged this long
 const same = (a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.replace(/\s+/g, " ").trim();
@@ -327,30 +325,6 @@ export function ZoTranslator() {
           className="flex-1"
           prominent
         />
-      </div>
-      {/* One tap to translate into another language: most visitors never opened the list (owner, 30 Nov 2026). */}
-      <div
-        className="flex items-center gap-1.5 overflow-x-auto border-b border-stone-300/50 px-3 py-1.5 text-sm sm:px-4"
-        role="group"
-        aria-label="Translate into"
-      >
-        <span className="shrink-0 text-xs text-zomi-muted">Into:</span>
-        {QUICK.filter((c) => c !== source && languages.some((l) => l.code === c)).map((c) => (
-          <button
-            key={c}
-            type="button"
-            onClick={() => setTarget(c)}
-            disabled={!ready}
-            aria-pressed={target === c}
-            className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs transition disabled:opacity-50 ${
-              target === c
-                ? "border-zomi-red bg-zomi-red text-white"
-                : "border-stone-300 bg-white/70 text-zomi-ink hover:border-zomi-red/40 hover:bg-white"
-            }`}
-          >
-            {short(c)}
-          </button>
-        ))}
       </div>
 
       {error && (
