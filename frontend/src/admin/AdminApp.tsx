@@ -34,6 +34,7 @@ import { CorrectionsTab } from "./components/CorrectionsTab";
 import { ExportMenu } from "./components/ExportMenu";
 import { FilterBar, type Filters } from "./components/FilterBar";
 import { GlossaryTab } from "./components/GlossaryTab";
+import { ModelsTab } from "./components/ModelsTab";
 import { ImageLightbox } from "./components/ImageLightbox";
 import { LoginCard } from "./components/LoginCard";
 import { StatsBar } from "./components/StatsBar";
@@ -42,11 +43,12 @@ import { dayKey, formatDayHeading, parseDate, reviewProgress } from "./format";
 
 const PAGE_SIZE = 50;
 
-type Tab = "translations" | "corrections" | "glossary" | "ai";
+type Tab = "translations" | "corrections" | "models" | "glossary" | "ai";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "translations", label: "Translations" },
   { id: "corrections", label: "Corrections" },
+  { id: "models", label: "Models" },
   { id: "glossary", label: "Glossary" },
   { id: "ai", label: "AI review" },
 ];
@@ -686,6 +688,7 @@ export default function AdminApp() {
               showRated={showRated}
             />
           )}
+          {tab === "models" && <ModelsTab token={token} langLabel={langLabel} onAuthError={handleAuthFailure} />}
           {tab === "glossary" && (
             <GlossaryTab token={token} languages={languages} onAuthError={handleAuthFailure} />
           )}

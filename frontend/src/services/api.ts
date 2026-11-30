@@ -45,6 +45,8 @@ export interface ModelStatus {
   simplify_available?: boolean;
   decoding?: DecodingInfo;
   glossary_enabled?: boolean;
+  /** false while the fine-tuned Paite model (NLLB) is switched off on the server; absent on older servers. */
+  nllb_enabled?: boolean;
 }
 
 export interface TranslateResult {
@@ -363,11 +365,22 @@ export function translateFileStream(
   });
 }
 
-// ---- Our own model for English and the Zo languages (backend/zo_model.py) ----
+// ---- Our own models for English and the Zo languages (backend/zo_model.py) ----
 export interface ZoLanguage {
   code: string;
   label: string;
   little_data: boolean;
+}
+
+/** One of the models that answer side by side. */
+export interface ZoModelInfo {
+  id: string;
+  label: string;
+  note: string;
+  /** How its translations are marked in the translation log and the admin panel. */
+  route: string;
+  ready: boolean;
+  error: string | null;
 }
 
 export interface ZoStatus {
@@ -376,6 +389,9 @@ export interface ZoStatus {
   languages: ZoLanguage[];
   default_target: string;
   default_extra: string[];
+  /** Absent on a server from before the side-by-side page. */
+  models?: ZoModelInfo[];
+  loading?: boolean;
 }
 
 export interface ZoResult {
@@ -386,23 +402,115 @@ export interface ZoResult {
   alternatives?: string[];
 }
 
+/** One model's answer to a request. */
+export interface ZoModelAnswer extends ZoModelInfo {
+  results: ZoResult[];
+  seconds: number;
+}
+
+export interface ZoTranslation {
+  results: ZoResult[];
+  seconds: number;
+  models?: ZoModelAnswer[];
+  source_english?: boolean;
+  english_only?: boolean;
+}
+
 export function fetchZoStatus(): Promise<ZoStatus> {
   return request<ZoStatus>("/api/zo/status");
 }
 
 /**
  * source is the language the text is in (never an answer); targets the languages to translate into.
- * source_english is false when the text itself did not look like English; english_only is true when the
- * source said English but the text was not, and the server therefore answered in English only.
+ * Every loaded model answers (models). source_english is false when the text itself did not look like English;
+ * english_only is true when the source said English but the text was not, and the server therefore answered
+ * in English only.
  */
-export function translateZo(
-  text: string,
-  source: string,
-  targets: string[],
-): Promise<{ results: ZoResult[]; seconds: number; source_english?: boolean; english_only?: boolean }> {
+export function translateZo(text: string, source: string, targets: string[]): Promise<ZoTranslation> {
   return request("/api/zo/translate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text, source, target: targets[0] ?? "en", extra: targets.slice(1) }),
   });
+}
+
+/** A random id kept in this browser, so one person's vote counts once. Nothing personal is in it. */
+export function visitorId(): string {
+  const KEY = "zomi-visitor-id";
+  try {
+    const have = localStorage.getItem(KEY);
+    if (have && have.length >= 8) return have;
+    const made =
+      typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+    localStorage.setItem(KEY, made);
+    return made;
+  } catch {
+    return `no-storage-${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
+  }
+}
+
+function post<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+/** preferred: a model id, or "same" (no difference), or "neither". */
+export function preferZo(input: {
+  srcLang: string;
+  tgtLang: string;
+  srcText: string;
+  outputs: { model: string; label: string; text: string }[];
+  preferred: string;
+}): Promise<{ ok: boolean }> {
+  return post("/api/zo/prefer", {
+    visitor: visitorId(),
+    src_lang: input.srcLang,
+    tgt_lang: input.tgtLang,
+    src_text: input.srcText,
+    outputs: input.outputs,
+    preferred: input.preferred,
+  });
+}
+
+/** The visitor wants a model that is switched off back (the fine-tuned Paite model). */
+export function requestModel(model: string, comment: string): Promise<{ ok: boolean }> {
+  return post("/api/models/request", { visitor: visitorId(), model, comment: comment.trim() || null });
+}
+
+// ---- The four small text classifiers (backend/classifiers.py) ----
+export interface ClassifierInfo {
+  id: string;
+  title: string;
+  question: string;
+  labels: { code: string; label: string }[];
+  /** Share of held-out test lines it labels right (0 to 1). */
+  accuracy: number | null;
+  test_rows: number | null;
+  trained: string | null;
+}
+
+export interface ClassifyStatus {
+  ready: boolean;
+  error: string | null;
+  models: ClassifierInfo[];
+}
+
+export interface ClassifiedLine {
+  text: string;
+  words: number;
+  /** For each classifier: its three best labels, best first, with how sure it is (0 to 1). */
+  labels: Record<string, { code: string; label: string; sure: number }[]>;
+}
+
+export function fetchClassifyStatus(): Promise<ClassifyStatus> {
+  return request<ClassifyStatus>("/api/classify/status");
+}
+
+export function classifyText(text: string): Promise<{ lines: ClassifiedLine[]; dropped: number }> {
+  return post("/api/classify", { text });
 }

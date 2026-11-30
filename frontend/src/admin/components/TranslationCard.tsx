@@ -43,7 +43,8 @@ const ROUTE_LABELS: Record<string, string> = {
   to_paite: "Google → Paite",
   from_paite: "Paite → Google",
   identity: "Same language",
-  "own-125m": "Own model (Zo languages)",
+  "own-125m": "Zo small",
+  "own-125m-ft1": "Zo small, fine-tuned",
 };
 
 function Badge({ className, children }: { className: string; children: string }) {

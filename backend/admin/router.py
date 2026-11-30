@@ -221,6 +221,17 @@ def admin_me():
     return {"ok": True}
 
 
+@router.get("/model-feedback", dependencies=[Depends(require_admin)])
+def admin_model_feedback():
+    """Which of the two Zo models visitors prefer, and who asked for the fine-tuned Paite model back."""
+    import model_feedback
+
+    try:
+        return model_feedback.summary()
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Could not read the model feedback: {exc}") from exc
+
+
 @router.get("/stats", dependencies=[Depends(require_admin)])
 def admin_stats():
     ref = _firestore_or_503()
@@ -270,6 +281,11 @@ def admin_stats():
 
 
 OWN_MODEL_ROUTE = "own-125m"          # translations from our own Zo-languages model (the Zo tab)
+
+
+def _is_own(route) -> bool:
+    """Our own Zo models: "own-125m" (small) and, since 30 Nov 2026, "own-125m-ft1" (small, fine-tuned)."""
+    return isinstance(route, str) and route.startswith("own-")
 ALL_DOCS_TTL_SECONDS = 120            # filtering reads every entry; keep them briefly so typing does not re-read
 _all_docs: dict[str, Any] = {"t": 0.0, "docs": []}
 _all_docs_lock = threading.Lock()
@@ -293,9 +309,9 @@ def _all_translation_docs(fresh: bool = False) -> list:
 
 def _matches(data: dict, q: str, model: str, source: str, pair: str, images: bool) -> bool:
     route = data.get("route")
-    if model == "own" and route != OWN_MODEL_ROUTE:
+    if model == "own" and not _is_own(route):
         return False
-    if model == "paite" and route == OWN_MODEL_ROUTE:
+    if model == "paite" and _is_own(route):
         return False
     if source != "all" and (data.get("source") or "text") != source:
         return False
@@ -378,7 +394,7 @@ def admin_translation_facets(fresh: bool = False):
         data = doc.to_dict() or {}
         key = f"{data.get('src_lang') or '?'}→{data.get('tgt_lang') or '?'}"
         pairs[key] = pairs.get(key, 0) + 1
-        models["own" if data.get("route") == OWN_MODEL_ROUTE else "paite"] += 1
+        models["own" if _is_own(data.get("route")) else "paite"] += 1
     return {"pairs": sorted(({"value": k, "count": v} for k, v in pairs.items()), key=lambda x: -x["count"]),
             "models": models}
 

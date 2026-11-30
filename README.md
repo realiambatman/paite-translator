@@ -4,6 +4,21 @@ A web translator for Paite, the most widely spoken Zomi language, with a
 built-in loop for collecting corrections and improving the model over time.
 
 English ↔ Paite runs on a fine-tuned NLLB-200 model served from this app.
+
+**Since 30 November 2026 the page is a place to try our own models.** The fine-tuned NLLB model is switched
+off (`NLLB_ENABLED=0`, the default: not downloaded during the build, not loaded, its tab greyed out with an
+"I want it back" button). Nothing of it is removed; `NLLB_ENABLED=1` and a rebuild bring it back. What runs
+instead:
+
+- **Translate**: every request is answered by two models side by side, `zo-translate-small` and the same model
+  fine-tuned on reviewed lines (`zo-translate-small-ft-reviewed-v1`), `backend/zo_model.py`. Visitors press
+  "I prefer this one" (or "No difference" / "Neither is right"); each translation can still be rated and
+  corrected on its own.
+- **Text checks**: the four small classifiers of `sensix-zo/zo-classifiers` (language, natural or machine,
+  real sentence, kind of text), `backend/classifiers.py`.
+- **Admin, "Models" tab**: how many prefer which model (overall and by language, with the latest choices), and
+  how many asked for the NLLB model back. Stored by the server in the Firestore collection `model_feedback`
+  (`backend/model_feedback.py`), so no Firestore rule changes.
 Other languages (Mizo, Meitei, Burmese, Hindi, Assamese, Bengali, Bodo, Khasi,
 Kokborok and more) are bridged through English with Google Translate.
 

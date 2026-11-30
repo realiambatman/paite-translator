@@ -35,6 +35,8 @@ ARG INFERENCE_BACKEND=ctranslate2
 ARG MODEL_REPO=sensix-zo/nllb-paite-600m-v15
 ARG CT2_MODEL_REPO=sensix-zo/nllb-paite-600m-v15-ct2
 ARG HF_TOKEN=
+# The fine-tuned Paite model (NLLB) is switched off for now: not downloaded, not loaded. 1 brings it back.
+ARG NLLB_ENABLED=0
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -44,6 +46,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     INFERENCE_BACKEND=$INFERENCE_BACKEND \
     MODEL_REPO=$MODEL_REPO \
     CT2_MODEL_REPO=$CT2_MODEL_REPO \
+    NLLB_ENABLED=$NLLB_ENABLED \
     HF_HOME=/app/.cache/huggingface \
     HF_TOKEN=$HF_TOKEN
 

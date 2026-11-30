@@ -491,3 +491,36 @@ export function precheckReview(
 export function cancelReview(token: string): Promise<ReviewStatus> {
   return adminSend("/api/admin/review/cancel", token, "POST");
 }
+
+// ---- Models being tested: which translation visitors prefer, and who asked for a switched-off model back ----
+export interface ModelVote {
+  id: string;
+  created_at: string | null;
+  src_lang: string | null;
+  tgt_lang: string | null;
+  src_text: string;
+  outputs: { model: string; label: string; text: string }[];
+  /** A model id, or "same" (no difference), or "neither". */
+  preferred: string;
+  identical: boolean;
+}
+
+export interface ModelFeedback {
+  stored_in: string;
+  votes: {
+    total: number;
+    /** model id -> the name shown to visitors */
+    labels: Record<string, string>;
+    preferred: Record<string, number>;
+    by_language: Record<string, Record<string, number>>;
+    recent: ModelVote[];
+  };
+  requests: Record<
+    string,
+    { label: string; people: number; latest: string | null; notes: { comment: string; created_at: string | null }[] }
+  >;
+}
+
+export function fetchModelFeedback(token: string): Promise<ModelFeedback> {
+  return adminJson<ModelFeedback>("/api/admin/model-feedback", token);
+}

@@ -9,6 +9,12 @@ sentence by sentence, so a paragraph is not half translated and line breaks are 
 
 It runs through CTranslate2 (int8, a few times faster on CPU) from sensix-zo/zo-translate-small-ct2,
 and falls back to the PyTorch model when that copy is missing or does not load (or ZO_BACKEND=pytorch).
+
+Two models are loaded and every request is answered by both, side by side (30 Nov 2026), so visitors can say
+which they prefer:
+  small      zo-translate-small as trained from scratch
+  small-ft   the same model after one more pass over lines that reviewers checked and corrected
+             (sensix-zo/zo-translate-small-ft-reviewed-v1). ZO_FT_ENABLED=0 leaves it out.
 """
 
 import json
@@ -22,6 +28,11 @@ ZO_MODEL_REPO = os.environ.get("ZO_MODEL_REPO", "sensix-zo/zo-translate-small")
 ZO_MODEL_PATH_FILE = Path(os.environ.get("ZO_MODEL_PATH_FILE", "/app/.zo_model_path"))
 ZO_CT2_MODEL_REPO = os.environ.get("ZO_CT2_MODEL_REPO", "sensix-zo/zo-translate-small-ct2")
 ZO_CT2_PATH_FILE = Path(os.environ.get("ZO_CT2_PATH_FILE", "/app/.zo_ct2_path"))
+ZO_FT_MODEL_REPO = os.environ.get("ZO_FT_MODEL_REPO", "sensix-zo/zo-translate-small-ft-reviewed-v1")
+ZO_FT_MODEL_PATH_FILE = Path(os.environ.get("ZO_FT_MODEL_PATH_FILE", "/app/.zo_ft_model_path"))
+ZO_FT_CT2_MODEL_REPO = os.environ.get("ZO_FT_CT2_MODEL_REPO", "sensix-zo/zo-translate-small-ft-reviewed-v1-ct2")
+ZO_FT_CT2_PATH_FILE = Path(os.environ.get("ZO_FT_CT2_PATH_FILE", "/app/.zo_ft_ct2_path"))
+ZO_FT_ENABLED = os.environ.get("ZO_FT_ENABLED", "1").strip().lower() not in ("0", "false", "off", "no")
 ZO_BACKEND = os.environ.get("ZO_BACKEND", "ctranslate2").lower()   # "pytorch" skips CTranslate2
 CT2_COMPUTE_TYPE = os.environ.get("ZO_CT2_COMPUTE_TYPE", "int8")
 CT2_THREADS = int(os.environ.get("ZO_CT2_THREADS", "0")) or max(1, min(4, os.cpu_count() or 1))
@@ -56,7 +67,11 @@ def _split_sentences(line: str) -> list[str]:
 
 
 class ZoModel:
-    def __init__(self):
+    def __init__(self, key: str, label: str, note: str, route: str, repo: str, path_file: Path,
+                 ct2_repo: str, ct2_path_file: Path):
+        self.key, self.label, self.note = key, label, note
+        self.route = route       # how its translations are marked in the log and the admin panel
+        self.repo, self.path_file, self.ct2_repo, self.ct2_path_file = repo, path_file, ct2_repo, ct2_path_file
         self.tok = None
         self.model = None        # PyTorch model (fallback)
         self.translator = None   # CTranslate2 translator
@@ -80,7 +95,7 @@ class ZoModel:
         return snapshot_download(repo_id=repo, token=HF_TOKEN)
 
     def _path(self) -> str:
-        return self._resolve(ZO_MODEL_PATH_FILE, ZO_MODEL_REPO)
+        return self._resolve(self.path_file, self.repo)
 
     def _set_codes(self, tok) -> None:
         added = json.loads(tok.backend_tokenizer.to_str())["added_tokens"]
@@ -92,7 +107,7 @@ class ZoModel:
     def _load_ct2(self) -> None:
         import ctranslate2
         from transformers import AutoTokenizer
-        path = self._resolve(ZO_CT2_PATH_FILE, ZO_CT2_MODEL_REPO)
+        path = self._resolve(self.ct2_path_file, self.ct2_repo)
         tok = AutoTokenizer.from_pretrained(path)   # the CT2 folder carries tokenizer.json
         translator = ctranslate2.Translator(path, device="cpu", compute_type=CT2_COMPUTE_TYPE,
                                             inter_threads=1, intra_threads=CT2_THREADS)
@@ -117,7 +132,7 @@ class ZoModel:
                 self._load_ct2()
                 return
             except Exception as exc:   # missing repo, no ctranslate2, bad files: use the PyTorch model
-                print(f"Zo model: CTranslate2 copy not loaded ({type(exc).__name__}: {exc}); "
+                print(f"Zo model {self.key}: CTranslate2 copy not loaded ({type(exc).__name__}: {exc}); "
                       "using PyTorch.", flush=True)
         self._load_torch()
 
@@ -181,17 +196,54 @@ class ZoModel:
                             "alternatives": versions[1:]})
         return {"results": results, "seconds": round(time.time() - t0, 2)}
 
+    def info(self) -> dict:
+        return {"id": self.key, "label": self.label, "note": self.note, "route": self.route,
+                "ready": self.ready, "error": self.error}
 
-zo = ZoModel()
+
+zo = ZoModel("small", "Zo small", "Trained from scratch on Zo text.", "own-125m",
+             ZO_MODEL_REPO, ZO_MODEL_PATH_FILE, ZO_CT2_MODEL_REPO, ZO_CT2_PATH_FILE)
+zo_ft = ZoModel("small-ft", "Zo small, fine-tuned", "The same model after one more pass over lines that "
+                "reviewers checked and corrected.", "own-125m-ft1",
+                ZO_FT_MODEL_REPO, ZO_FT_MODEL_PATH_FILE, ZO_FT_CT2_MODEL_REPO, ZO_FT_CT2_PATH_FILE)
+MODELS: list[ZoModel] = [zo] + ([zo_ft] if ZO_FT_ENABLED else [])
+
+
+def ready_models() -> list[ZoModel]:
+    return [m for m in MODELS if m.ready]
+
+
+def translate_all(text: str, target: str, extra: list[str], src: str | None = None) -> list[dict]:
+    """Every loaded model's answer to the same request, in the order of MODELS. They run at the same time
+    (each has its own lock; CTranslate2 works outside Python's lock). A model that fails says so in "error"
+    and the others still answer."""
+    models = ready_models()
+    out: list[dict | None] = [None] * len(models)
+
+    def run(i: int, m: ZoModel) -> None:
+        try:
+            out[i] = {**m.info(), **m.translate_many(text, target, extra, src)}
+        except Exception as exc:
+            out[i] = {**m.info(), "results": [], "seconds": 0, "error": f"{type(exc).__name__}: {exc}"}
+
+    if target not in models[0].codes:      # the same for every model: say it before starting threads
+        raise ValueError(f"Unknown language: {target}")
+    threads = [threading.Thread(target=run, args=(i, m), daemon=True) for i, m in enumerate(models)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    return [o for o in out if o is not None]
 
 
 def load_in_background() -> None:
-    """Loads after the main model, without holding up the app's start."""
+    """Loads after the main model, without holding up the app's start; one model after the other."""
     def run():
-        try:
-            zo.load()
-            print(f"Zo model ready: {len(zo.codes)} languages ({zo.backend})", flush=True)
-        except Exception as exc:  # the rest of the site keeps working without it
-            zo.error = str(exc)
-            print(f"Zo model failed to load: {exc}", flush=True)
+        for m in MODELS:
+            try:
+                m.load()
+                print(f"Zo model {m.key} ready: {len(m.codes)} languages ({m.backend})", flush=True)
+            except Exception as exc:  # the rest of the site keeps working without it
+                m.error = str(exc)
+                print(f"Zo model {m.key} failed to load: {exc}", flush=True)
     threading.Thread(target=run, daemon=True).start()

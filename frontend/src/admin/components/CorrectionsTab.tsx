@@ -274,8 +274,10 @@ export function CorrectionsTab({
             <span className="font-medium text-zomi-ink">
               {langLabel(group.srcLang)} → <span className="text-zomi-red-dark">{langLabel(group.tgtLang)}</span>
             </span>
-            {group.route === "own-125m" && (
-              <span className="rounded-full bg-zomi-gold/15 px-2 py-0.5 text-zomi-ink">Own model (Zo languages)</span>
+            {group.route?.startsWith("own-") && (
+              <span className="rounded-full bg-zomi-gold/15 px-2 py-0.5 text-zomi-ink">
+                {group.route === "own-125m-ft1" ? "Zo small, fine-tuned" : "Zo small"}
+              </span>
             )}
             {group.thumbsUp + group.thumbsDown > 0 && (
               <span className="rounded-full bg-white px-2 py-0.5 text-zomi-ink">

@@ -31,10 +31,25 @@ import { fetchGoogleQuota, incrementGoogleQuota } from "./services/googleQuota";
 import { FALLBACK_LANGUAGES } from "./languages";
 import { LanguageSelect } from "./components/LanguageSelect";
 import { ZoTranslator } from "./components/ZoTranslator";
+import { TextChecks } from "./components/TextChecks";
+import { SwitchedOffModel } from "./components/SwitchedOffModel";
 import { CameraCapture } from "./components/CameraCapture";
 import { ImageCropModal } from "./components/ImageCropModal";
 import { UploadFileModal } from "./components/UploadFileModal";
 import { isImageFile, isSupportedUploadFile } from "./utils/cropImage";
+
+// The page's tabs. "zo" (the two Zo models side by side) is the one a visitor lands on; "checks" is the four
+// small text classifiers; "paite" is the fine-tuned Paite translator (NLLB), greyed out while the server has
+// it switched off.
+type Mode = "zo" | "checks" | "paite";
+const modeFromHash = (): Mode =>
+  typeof location === "undefined"
+    ? "zo"
+    : location.hash === "#paite"
+      ? "paite"
+      : location.hash === "#checks"
+        ? "checks"
+        : "zo";
 
 const HF_LANGS = new Set<LangCode>(["eng_Latn", "pai_Latn"]);
 const ENGLISH: LangCode = "eng_Latn";
@@ -71,17 +86,15 @@ function langLabel(languages: Language[], code: LangCode) {
 
 export default function App() {
   const [status, setStatus] = useState<ModelStatus | null>(null);
-  const [mode, setMode] = useState<"paite" | "zo">(() =>
-    typeof location !== "undefined" && location.hash === "#zo" ? "zo" : "paite",
-  );
-  // The Zo tab stays mounted once it has been opened, so its text and translation are still there after a
-  // look at the other tab (the Paite tab's are kept in this component anyway).
-  const [zoOpened, setZoOpened] = useState(false);
+  const [mode, setMode] = useState<Mode>(modeFromHash);
+  // A tab stays mounted once it has been opened, so its text and answers are still there after a look at
+  // another tab (the Paite tab's are kept in this component anyway).
+  const [opened, setOpened] = useState<Record<Mode, boolean>>({ zo: false, checks: false, paite: false });
   useEffect(() => {
-    if (mode === "zo") setZoOpened(true);
+    setOpened((cur) => (cur[mode] ? cur : { ...cur, [mode]: true }));
   }, [mode]);
-  useEffect(() => {   // a #zo link opened on a page that is already loaded switches the tab too
-    const sync = () => setMode(location.hash === "#zo" ? "zo" : "paite");
+  useEffect(() => {   // a #checks or #paite link opened on a page that is already loaded switches the tab too
+    const sync = () => setMode(modeFromHash());
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
   }, []);
@@ -494,6 +507,9 @@ export default function App() {
   };
 
   const modelReady = status?.ready ?? false;
+  // false while the server has the fine-tuned Paite model (NLLB) switched off; an older server does not say,
+  // and there it is on.
+  const nllbOn = status?.nllb_enabled !== false;
   const canTranslate =
     inputAnalysis.valid &&
     !isTranslating &&
@@ -583,7 +599,9 @@ export default function App() {
 
   const busy = isTranslating || isExtracting;
   // Only speak up when something is wrong or not ready yet.
-  const modelState: { label: string; tone: string } | null = status?.error
+  const modelState: { label: string; tone: string } | null = !nllbOn || mode !== "paite"
+    ? null
+    : status?.error
     ? { label: "The translation model failed to load. Try again in a minute.", tone: "text-zomi-red-dark" }
     : status && !modelReady
       ? { label: "Starting up the Paite model, this takes a moment after idle periods…", tone: "text-zomi-muted" }
@@ -613,38 +631,64 @@ export default function App() {
 
         <div className="zomi-puan h-[14px] rounded-sm" aria-hidden />
 
-        <nav className="mt-5 flex gap-1 border-b border-stone-300/70 text-sm" role="tablist" aria-label="Translator">
+        <nav
+          className="mt-5 flex flex-wrap items-end gap-1 border-b border-stone-300/70 text-sm"
+          role="tablist"
+          aria-label="What to try"
+        >
           {([
-            ["paite", "Paite translator (fine-tuned)"],
-            ["zo", "Zo languages (small)"],
-          ] as const).map(([key, title]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => {
-                setMode(key);
-                window.history.replaceState(null, "", key === "zo" ? "#zo" : location.pathname + location.search);
-              }}
-              role="tab"
-              aria-selected={mode === key}
-              className={`-mb-px rounded-t-xl border px-4 py-2 transition ${
-                mode === key
-                  ? "border-stone-300/70 border-b-zomi-cream bg-zomi-cream font-semibold text-zomi-ink"
-                  : "border-transparent text-zomi-muted hover:bg-white/60 hover:text-zomi-ink"
-              }`}
-            >
-              {title}
-            </button>
-          ))}
+            ["zo", "Translate", "two Zo models side by side"],
+            ["checks", "Text checks", "four small models"],
+            ["paite", "Paite translator", nllbOn ? "fine-tuned" : "switched off for now"],
+          ] as const).map(([key, title, detail]) => {
+            const resting = key === "paite" && !nllbOn;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => {
+                  setMode(key);
+                  window.history.replaceState(null, "", key === "zo" ? location.pathname + location.search : `#${key}`);
+                }}
+                role="tab"
+                aria-selected={mode === key}
+                className={`-mb-px rounded-t-xl border px-3 py-2 text-left transition sm:px-4 ${
+                  key === "paite" ? "ml-auto" : ""
+                } ${
+                  mode === key
+                    ? "border-stone-300/70 border-b-zomi-cream bg-zomi-cream font-semibold text-zomi-ink"
+                    : resting
+                      ? "border-transparent text-stone-400 hover:bg-white/60 hover:text-zomi-muted"
+                      : "border-transparent text-zomi-muted hover:bg-white/60 hover:text-zomi-ink"
+                }`}
+              >
+                {title}
+                {/* the small print is dropped on a phone, where three tabs must fit one line; "off" stays */}
+                <span className={`ml-1.5 hidden text-xs font-normal sm:inline ${resting ? "text-stone-400" : "text-zomi-muted"}`}>
+                  {detail}
+                </span>
+                {resting && <span className="ml-1 text-xs font-normal text-stone-400 sm:hidden">(off)</span>}
+              </button>
+            );
+          })}
         </nav>
 
-        {(zoOpened || mode === "zo") && (
+        {(opened.zo || mode === "zo") && (
           <div className={mode === "zo" ? undefined : "hidden"}>
             <ZoTranslator />
           </div>
         )}
 
-        <div className={mode === "zo" ? "hidden" : undefined}>
+        {(opened.checks || mode === "checks") && (
+          <div className={mode === "checks" ? undefined : "hidden"}>
+            <TextChecks />
+          </div>
+        )}
+
+        {mode === "paite" && !nllbOn && <SwitchedOffModel />}
+
+        {/* The fine-tuned Paite translator. Kept whole; shown only when the server has the model on. */}
+        <div className={mode === "paite" && nllbOn ? undefined : "hidden"}>
 
         <div className="mt-3 overflow-hidden rounded-2xl border border-stone-300/60 bg-zomi-paper shadow-[0_1px_0_rgb(28_25_23/0.04),0_12px_32px_-16px_rgb(28_25_23/0.18)]">
           <div className="flex flex-col gap-2 border-b border-stone-300/50 px-3 py-2.5 sm:flex-row sm:items-center sm:gap-3 sm:px-4">
@@ -988,31 +1032,31 @@ export default function App() {
 
         <section className="mt-10 grid gap-6 border-t border-stone-300/50 pt-6 md:grid-cols-[1fr_2fr]">
           <h2 className="font-serif text-xl font-semibold leading-tight text-zomi-ink">
-            Built for Paite, the most widely spoken Zomi language.
+            A place to try our Zo language models, and to tell us which is better.
           </h2>
           <div className="space-y-3 text-sm leading-relaxed text-zomi-muted">
             <p>
-              English ↔ Paite, with Mizo, Tedim, Hmar, Thadou, Vaiphei,
-              Gangte, Simte and Zou, plus Meitei, Burmese, Hindi and more
-              languages of the Northeast and beyond.
+              Translate runs on our own model, trained from scratch on Zo text. It translates between English
+              and Paite, Mizo, Tedim, Hmar, Thadou, Vaiphei, Gangte, Simte, Zou, Hakha, Falam and Siyin, and
+              straight from one Zo language into another.
             </p>
             <p>
-              Paite is spoken across Manipur, Mizoram, Assam and the Zomi
-              diaspora. English ↔ Paite runs on a model trained specifically
-              for the language. Other pairs pass through English using Google
-              Translate, and you can edit that English step when the meaning
-              drifts.
+              Two versions answer every time: the model as it was first trained, and the same model after one
+              more pass over lines that reviewers checked and corrected. Choose the translation you prefer.
+              Your choices decide which version stays.
             </p>
             <p>
-              The Zo languages tab runs on our own model, trained from scratch
-              on Zo text. It translates between English and Paite, Mizo, Tedim,
-              Hmar, Thadou, Vaiphei, Gangte, Simte, Zou, Hakha, Falam and Siyin,
-              and straight from one Zo language into another.
+              Text checks are four very small models that label a line of text: its language, whether a
+              person or a machine wrote it, whether it is a real sentence, and what kind of text it is.
             </p>
             <p>
-              Every thumbs up, thumbs down and suggested fix goes back into
-              training the next version, so the translator improves with the
-              community that uses it.
+              {nllbOn
+                ? "The Paite translator tab runs on a model fine-tuned for English and Paite. Other pairs there pass through English using Google Translate."
+                : "The earlier Paite translator, a model fine-tuned for English and Paite, is switched off for now to make room. Its tab has a button to ask for it back."}
+            </p>
+            <p>
+              Every thumbs up, thumbs down and suggested fix goes back into training the next version, so the
+              translator improves with the community that uses it.
             </p>
           </div>
         </section>
