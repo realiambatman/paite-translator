@@ -372,7 +372,6 @@ export function ZoTranslator() {
                 <div className="flex items-baseline justify-between gap-2 border-b border-stone-300/70 bg-stone-200/40 px-4 py-2">
                   <div className="min-w-0">
                     <h3 className="text-sm font-semibold text-zomi-ink">{m.label}</h3>
-                    <p className="hidden text-xs leading-snug text-zomi-muted md:block">{m.note}</p>
                   </div>
                   {a && res && <span className="shrink-0 text-xs text-zomi-muted">{a.seconds.toFixed(1)} s</span>}
                 </div>
