@@ -49,10 +49,6 @@ export function ZoTranslator() {
   const [answers, setAnswers] = useState<ZoModelAnswer[]>([]);
   const [logIds, setLogIds] = useState<Record<string, string | null>>({});
   const [picked, setPicked] = useState<Record<string, string>>({});   // a candidate the visitor chose instead
-  // When the models' first answers are word for word the same, one of them shows its next-best wording instead
-  // (owner, 30 Nov: "on exact same result why not use suggestion as main answer"), so there are two lines to
-  // compare. model id -> the wording shown in place of its first answer.
-  const [second, setSecond] = useState<Record<string, string>>({});
   const [vote, setVote] = useState<string | null>(null);              // a model id, "same" or "neither"
   const [voteState, setVoteState] = useState<VoteState>("idle");
   const [lastSource, setLastSource] = useState("");
@@ -103,15 +99,15 @@ export function ZoTranslator() {
   const short = (code: string) => label(code).split(" (")[0];
 
   const answered = answers.filter((a) => a.results.length > 0);
-  const base = (a: ZoModelAnswer) => second[a.id] ?? a.results[0].translation;   // what the column shows by itself
-  const shown = (a: ZoModelAnswer) => picked[a.id] ?? base(a);
-  const identical = answered.length > 1 && answered.every((a) => same(base(a), base(answered[0])));
+  // Each column always shows its model's own first answer, also when the two are the same: another candidate
+  // in its place could put a wrong line where the model had the right one (owner, 30 Nov).
+  const shown = (a: ZoModelAnswer) => picked[a.id] ?? a.results[0].translation;
+  const identical = answered.length > 1 && answered.every((a) => same(a.results[0].translation, answered[0].results[0].translation));
 
   const clearAnswers = () => {
     setAnswers([]);
     setLogIds({});
     setPicked({});
-    setSecond({});
     setVote(null);
     setVoteState("idle");
     setNotEnglish(false);
@@ -148,24 +144,8 @@ export function ZoTranslator() {
       const got: ZoModelAnswer[] = r.models?.length
         ? r.models
         : [{ ...FIRST_MODEL, results: r.results, seconds: r.seconds }];
-      // The same first answer from every model: the last model that has another wording shows that one.
       const withText = got.filter((a) => a.results.length > 0);
-      const swap: Record<string, string> = {};
-      if (withText.length > 1 && withText.every((a) => same(a.results[0].translation, withText[0].results[0].translation))) {
-        for (const a of [...withText].reverse()) {
-          const other = (a.results[0].alternatives ?? []).find((alt) => !same(alt, a.results[0].translation));
-          if (other) {
-            swap[a.id] = other;
-            break;
-          }
-        }
-      }
-      const first = (a: ZoModelAnswer) => swap[a.id] ?? a.results[0].translation;
-      // the other candidates of a model: everything it offered except the line its column shows
-      const others = (a: ZoModelAnswer) =>
-        [a.results[0].translation, ...(a.results[0].alternatives ?? [])].filter((t) => !same(t, first(a)));
       setAnswers(got);
-      setSecond(swap);
       setNotEnglish(runSource === "en" && r.source_english === false);
       setLastSource(runText);
       setLastSourceLang(runSource);
@@ -174,17 +154,17 @@ export function ZoTranslator() {
       setVote(null);
       setVoteState("idle");
       // each model's translation is logged on its own, so it can be rated and corrected on its own in the
-      // admin panel; the line logged is the one its column shows
+      // admin panel
       const ids = await Promise.all(
         withText.map((a) =>
           saveTranslationLog({
             srcLang: runSource,
             tgtLang: a.results[0].code,
             srcText: runText.slice(0, 1000),
-            tgtText: first(a).slice(0, 1500),
+            tgtText: a.results[0].translation.slice(0, 1500),
             route: a.route || ZO_ROUTE,
             source: "text",
-            alternatives: others(a),
+            alternatives: a.results[0].alternatives ?? [],
           }),
         ),
       );
@@ -213,7 +193,7 @@ export function ZoTranslator() {
         srcLang: lastSourceLang,
         tgtLang: answered[0].results[0].code,
         srcText: lastSource,
-        outputs: answered.map((a) => ({ model: a.id, label: a.label, text: base(a) })),
+        outputs: answered.map((a) => ({ model: a.id, label: a.label, text: a.results[0].translation })),
         preferred: choice,
       });
       setVoteState("saved");
@@ -337,11 +317,6 @@ export function ZoTranslator() {
                   <>
                     <p className="text-xs text-zomi-muted">{label(res.code)}</p>
                     <p className="whitespace-pre-wrap text-[1.05rem] leading-relaxed text-zomi-ink">{shown(a)}</p>
-                    {second[m.id] && (
-                      <p className="mt-1.5 text-xs leading-snug text-zomi-muted">
-                        Its second choice. Its first was the same as the other model's.
-                      </p>
-                    )}
                   </>
                 ) : failed ? (
                   <p className="text-sm text-zomi-red-dark">This model did not answer. The other one still works.</p>
@@ -373,18 +348,18 @@ export function ZoTranslator() {
                     </div>
                   )}
                   <FeedbackPanel
-                    key={`${lastSource}::${m.id}::${base(a)}`}
+                    key={`${lastSource}::${m.id}::${res.translation}`}
                     result={{
                       srcText: lastSource,
                       srcLang: lastSourceLang,
                       tgtLang: res.code,
-                      translation: base(a),
+                      translation: res.translation,
                       route: a.route || ZO_ROUTE,
                       pivotEnglish: null,
                       translationId: logIds[m.id] ?? null,
                     }}
                     outputText={shown(a)}
-                    alternatives={[res.translation, ...(res.alternatives ?? [])].filter((t) => !same(t, base(a)))}
+                    alternatives={res.alternatives ?? []}
                     tgtLabel={label(res.code).split(" (")[0]}
                     onPickAlternative={(alt) => setPicked((cur) => ({ ...cur, [m.id]: alt }))}
                   />
