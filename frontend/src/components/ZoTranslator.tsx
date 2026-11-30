@@ -46,6 +46,10 @@ const EXAMPLES: { text: string; source: string; target: string }[] = [
   { text: "Naupangte in zong hih uh hi.", source: "ctd", target: "pck" },
   { text: "Lungkham kei in.", source: "pck", target: "tcz" },
 ];
+const NAMES: Record<string, string> = {
+  en: "English", pck: "Paite", lus: "Mizo", ctd: "Tedim", hmr: "Hmar", tcz: "Thadou", vap: "Vaiphei", zom: "Zou",
+  smt: "Simte", gnb: "Gangte", cnh: "Hakha", cfm: "Falam", csy: "Siyin",
+};
 // the languages offered as one-tap buttons under the language bar, in this order
 const QUICK = ["pck", "lus", "ctd", "hmr", "tcz", "vap", "zom", "smt", "gnb", "cnh", "cfm", "csy", "en"];
 const TYPE_PAUSE_MS = 600;     // translate this long after the last key press
@@ -123,7 +127,8 @@ export function ZoTranslator() {
   const models: ZoModelInfo[] = status?.models?.length ? status.models : [FIRST_MODEL];
   const label = (code: string) => {
     const l = languages.find((x) => x.code === code);
-    return l ? l.label + (l.little_data ? " (little data, unreliable)" : "") : code;
+    // before the server has sent its list (the examples are already on the page), never show a bare code
+    return l ? l.label + (l.little_data ? " (little data, unreliable)" : "") : NAMES[code] ?? code;
   };
   // The picker's list: the languages with the most data first, then Hindi, Burmese and Meitei, then the rest.
   const options: PickerOption[] = languages.map((l) => ({
