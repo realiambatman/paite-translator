@@ -5,7 +5,8 @@ go in front of the text: <2pck>, <2lus>, ... chooses the language it writes, and
 says which language the text is in. The model was trained with the source tag and needs it: without one it
 often hands short text back unchanged. The tag is left out only when the language of the text is not known,
 and for a model that has no such tags (the earlier 125M). Each line is split into sentences and translated
-sentence by sentence, so a paragraph is not half translated and line breaks are kept.
+sentence by sentence, so a paragraph is not half translated and line breaks are kept. whole=True (a test switch on
+the page, owner 2 Dec 2026) gives the model each line in one piece instead, up to 512 tokens in and out.
 
 It runs through CTranslate2 (int8, a few times faster on CPU) from sensix-zo/zo-translate-small-ct2,
 and falls back to the PyTorch model when that copy is missing or does not load (or ZO_BACKEND=pytorch).
@@ -137,21 +138,22 @@ class ZoModel:
                       "using PyTorch.", flush=True)
         self._load_torch()
 
-    def _generate(self, sources: list[str], n: int = 1) -> list[list[str]]:
+    def _generate(self, sources: list[str], n: int = 1, limit: int = 256) -> list[list[str]]:
         """Translates already tagged sentences ("<2pck> <src_en> ..."); one call is at most BATCH sentences.
-        For each sentence: its n best translations from the beam search, best first."""
+        For each sentence: its n best translations from the beam search, best first. limit: tokens in and out
+        (the model has 512 positions)."""
         n = max(1, min(n, BEAMS))
         if self.translator is not None:
-            ids = self.tok(sources, truncation=True, max_length=256)["input_ids"]   # ends with </s>, as in training
+            ids = self.tok(sources, truncation=True, max_length=limit)["input_ids"]   # ends with </s>, as in training
             res = self.translator.translate_batch(
                 [self.tok.convert_ids_to_tokens(x) for x in ids], beam_size=BEAMS, patience=CT2_PATIENCE,
-                no_repeat_ngram_size=4, max_decoding_length=256, max_batch_size=BATCH, num_hypotheses=n)
+                no_repeat_ngram_size=4, max_decoding_length=limit, max_batch_size=BATCH, num_hypotheses=n)
             return [[self.tok.decode(self.tok.convert_tokens_to_ids(h), skip_special_tokens=True) for h in r.hypotheses]
                     for r in res]
         import torch
         with torch.no_grad():
-            enc = self.tok(sources, return_tensors="pt", padding=True, truncation=True, max_length=256)
-            gen = self.model.generate(**enc, num_beams=BEAMS, no_repeat_ngram_size=4, max_new_tokens=256,
+            enc = self.tok(sources, return_tensors="pt", padding=True, truncation=True, max_length=limit)
+            gen = self.model.generate(**enc, num_beams=BEAMS, no_repeat_ngram_size=4, max_new_tokens=limit,
                                       num_return_sequences=n)
         flat = self.tok.batch_decode(gen, skip_special_tokens=True)
         return [flat[i * n:(i + 1) * n] for i in range(len(sources))]
@@ -159,19 +161,21 @@ class ZoModel:
     def languages(self) -> list[dict]:
         return [{"code": c, "label": NAMES.get(c, c), "little_data": c in LITTLE_DATA} for c in self.codes]
 
-    def translate(self, text: str, code: str, n: int = 1, src: str | None = None) -> list[str]:
+    def translate(self, text: str, code: str, n: int = 1, src: str | None = None, whole: bool = False) -> list[str]:
         """The translation of text, then up to n-1 other candidates (the k-th candidate of every sentence).
-        src: the language the text is in, when it is known and the model has a tag for it."""
+        src: the language the text is in, when it is known and the model has a tag for it.
+        whole: each line goes to the model in one piece, not split into sentences."""
         if code not in self.codes:
             raise ValueError(f"Unknown language: {code}")
         tag = f"<2{code}> <src_{src}> " if src and src in self.sources else f"<2{code}> "
         lines = text.split("\n")
-        pieces = [(i, s) for i, l in enumerate(lines) if l.strip() for s in _split_sentences(l.strip())]
+        pieces = [(i, s) for i, l in enumerate(lines) if l.strip()
+                  for s in ([l.strip()] if whole else _split_sentences(l.strip()))]
         done: dict[int, list[list[str]]] = {}
         with self.lock:
             for start in range(0, len(pieces), BATCH):
                 chunk = pieces[start:start + BATCH]
-                for (i, _), hyps in zip(chunk, self._generate([tag + s for _, s in chunk], n)):
+                for (i, _), hyps in zip(chunk, self._generate([tag + s for _, s in chunk], n, 512 if whole else 256)):
                     done.setdefault(i, []).append([h.strip() for h in hyps])
         versions = []
         for k in range(max(1, n)):
@@ -187,12 +191,13 @@ class ZoModel:
                 unique.append(v)
         return unique
 
-    def translate_many(self, text: str, target: str, extra: list[str], src: str | None = None) -> dict:
+    def translate_many(self, text: str, target: str, extra: list[str], src: str | None = None,
+                       whole: bool = False) -> dict:
         wanted = [target] + [c for c in extra if c != target]
         wanted = wanted[:MAX_EXTRA]
         t0, results = time.time(), []
         for c in wanted:   # the beam search finds several candidates anyway: offer them in every language
-            versions = self.translate(text, c, CANDIDATES, src)
+            versions = self.translate(text, c, CANDIDATES, src, whole)
             results.append({"code": c, "label": NAMES.get(c, c), "translation": versions[0],
                             "alternatives": versions[1:]})
         return {"results": results, "seconds": round(time.time() - t0, 2)}
@@ -214,7 +219,8 @@ def ready_models() -> list[ZoModel]:
     return [m for m in MODELS if m.ready]
 
 
-def translate_all(text: str, target: str, extra: list[str], src: str | None = None) -> list[dict]:
+def translate_all(text: str, target: str, extra: list[str], src: str | None = None,
+                  whole: bool = False) -> list[dict]:
     """Every loaded model's answer to the same request, in the order of MODELS. They run at the same time
     (each has its own lock; CTranslate2 works outside Python's lock). A model that fails says so in "error"
     and the others still answer."""
@@ -223,7 +229,7 @@ def translate_all(text: str, target: str, extra: list[str], src: str | None = No
 
     def run(i: int, m: ZoModel) -> None:
         try:
-            out[i] = {**m.info(), **m.translate_many(text, target, extra, src)}
+            out[i] = {**m.info(), **m.translate_many(text, target, extra, src, whole)}
         except Exception as exc:
             out[i] = {**m.info(), "results": [], "seconds": 0, "error": f"{type(exc).__name__}: {exc}"}
 

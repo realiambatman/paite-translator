@@ -240,6 +240,11 @@ The correction loop exists to produce training data.
 | `GET` | `/api/ready` | readiness probe |
 | `POST` | `/api/translate/stream` | translate text, streamed sentence by sentence |
 | `POST` | `/api/translate` | translate text, single response |
+
+Both `/api/translate*` and `/api/zo/translate` cut the text into lines and each line into sentences, translate
+the sentences one by one and join them back. `"whole": true` in the request (the "Whole text at once" box on the
+page, a test switch added 2 Dec 2026) sends each line in one piece instead; the Zo models then take up to 512
+tokens in and out instead of 256.
 | `POST` | `/api/translate/alternatives` | other beam candidates for a short sentence |
 | `POST` | `/api/extract` | extract text from a file or image |
 | `POST` | `/api/simplify` | rewrite English into short plain sentences |

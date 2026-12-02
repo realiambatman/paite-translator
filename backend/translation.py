@@ -515,7 +515,10 @@ class TranslationEngine:
         return GPU_BATCH_SIZE if self.device == "cuda" else CPU_BATCH_SIZE
 
     @staticmethod
-    def _split_document(text: str) -> tuple[list[str], list[int], dict | None]:
+    def _split_document(text: str, whole: bool = False) -> tuple[list[str], list[int], dict | None]:
+        if whole:   # test switch (owner, 2 Dec 2026): every line in one piece, no sentence split
+            lines = text.split("\n")
+            return [l.strip() for l in lines if l.strip()], [1 if l.strip() else 0 for l in lines], None
         if _is_multiline_sentence_document(text):
             return _split_multiline_document(text)
 
@@ -700,9 +703,10 @@ class TranslationEngine:
         src_lang: str,
         tgt_lang: str,
         timestamp_source: str | None = None,
+        whole: bool = False,
     ) -> str:
         ts_source = timestamp_source if timestamp_source is not None else text
-        all_sentences, line_counts, multiline_layout = self._split_document(text)
+        all_sentences, line_counts, multiline_layout = self._split_document(text, whole)
         if not all_sentences:
             return ""
 
@@ -728,9 +732,10 @@ class TranslationEngine:
         src_lang: str,
         tgt_lang: str,
         timestamp_source: str | None = None,
+        whole: bool = False,
     ):
         ts_source = timestamp_source if timestamp_source is not None else text
-        all_sentences, line_counts, multiline_layout = self._split_document(text)
+        all_sentences, line_counts, multiline_layout = self._split_document(text, whole)
         total = sum(line_counts) if multiline_layout else len(all_sentences)
         if not all_sentences:
             yield {"translation": "", "current": 0, "total": 0}
@@ -780,20 +785,20 @@ class TranslationEngine:
             }
 
     def _execute_translation(
-        self, text: str, src_lang: str, tgt_lang: str
+        self, text: str, src_lang: str, tgt_lang: str, whole: bool = False
     ) -> tuple[str, str | None, str]:
         route = resolve_route(src_lang, tgt_lang)
 
         if route == "hf":
-            return self._translate_hf(text, src_lang, tgt_lang), None, route
+            return self._translate_hf(text, src_lang, tgt_lang, whole=whole), None, route
         if route == "google":
             return self._translate_google(text, src_lang, tgt_lang), None, route
         if route == "to_paite":
             english = self._translate_google(text, src_lang, ENGLISH)
-            result = self._translate_hf(english, ENGLISH, PAITE, timestamp_source=text)
+            result = self._translate_hf(english, ENGLISH, PAITE, timestamp_source=text, whole=whole)
             return result, english, route
         if route == "from_paite":
-            english = self._translate_hf(text, PAITE, ENGLISH)
+            english = self._translate_hf(text, PAITE, ENGLISH, whole=whole)
             result = self._translate_google(english, ENGLISH, tgt_lang)
             return result, english, route
 
@@ -834,7 +839,7 @@ class TranslationEngine:
                 unique.append(cleaned)
         return unique
 
-    def translate(self, text: str, src_lang: str, tgt_lang: str) -> str:
+    def translate(self, text: str, src_lang: str, tgt_lang: str, whole: bool = False) -> str:
         self._validate_request(text, src_lang, tgt_lang)
         text = normalize_input(text)
 
@@ -843,7 +848,7 @@ class TranslationEngine:
         if src_lang == tgt_lang:
             return text
 
-        result, _, _ = self._execute_translation(text, src_lang, tgt_lang)
+        result, _, _ = self._execute_translation(text, src_lang, tgt_lang, whole)
         return glossary.apply(result, src_lang, tgt_lang)
 
     def _google_chars_used(
@@ -869,9 +874,9 @@ class TranslationEngine:
             "google_chars_used": self._google_chars_used(route, text, pivot_english),
         }
 
-    def translate_stream(self, text: str, src_lang: str, tgt_lang: str):
-        """Yield partial translations with progress for streaming UI."""
-        for chunk in self._translate_stream_raw(text, src_lang, tgt_lang):
+    def translate_stream(self, text: str, src_lang: str, tgt_lang: str, whole: bool = False):
+        """Yield partial translations with progress for streaming UI. whole: no sentence split."""
+        for chunk in self._translate_stream_raw(text, src_lang, tgt_lang, whole):
             if chunk.get("translation"):
                 chunk = {
                     **chunk,
@@ -879,7 +884,7 @@ class TranslationEngine:
                 }
             yield chunk
 
-    def _translate_stream_raw(self, text: str, src_lang: str, tgt_lang: str):
+    def _translate_stream_raw(self, text: str, src_lang: str, tgt_lang: str, whole: bool = False):
         self._validate_request(text, src_lang, tgt_lang)
         text = normalize_input(text)
 
@@ -893,7 +898,7 @@ class TranslationEngine:
         route = resolve_route(src_lang, tgt_lang)
 
         if route == "hf":
-            for chunk in self._translate_stream_hf(text, src_lang, tgt_lang):
+            for chunk in self._translate_stream_hf(text, src_lang, tgt_lang, whole=whole):
                 if chunk["current"] == chunk["total"] and chunk["total"] > 0:
                     yield self._with_meta(chunk, route, None, text)
                 else:
@@ -909,14 +914,14 @@ class TranslationEngine:
         elif route == "to_paite":
             pivot_english = self._translate_google(text, src_lang, ENGLISH)
             for chunk in self._translate_stream_hf(
-                pivot_english, ENGLISH, PAITE, timestamp_source=text
+                pivot_english, ENGLISH, PAITE, timestamp_source=text, whole=whole
             ):
                 if chunk["current"] == chunk["total"] and chunk["total"] > 0:
                     yield self._with_meta(chunk, route, pivot_english, text)
                 else:
                     yield chunk
         elif route == "from_paite":
-            pivot_english = self._translate_hf(text, PAITE, ENGLISH)
+            pivot_english = self._translate_hf(text, PAITE, ENGLISH, whole=whole)
             final_result = self._translate_google(pivot_english, ENGLISH, tgt_lang)
             yield self._with_meta(
                 {"translation": final_result, "current": 1, "total": 1},

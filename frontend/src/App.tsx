@@ -102,6 +102,7 @@ export default function App() {
   const [outputText, setOutputText] = useState("");
   const [srcLang, setSrcLang] = useState<LangCode>("eng_Latn");
   const [tgtLang, setTgtLang] = useState<LangCode>("pai_Latn");
+  const [whole, setWhole] = useState(false);   // test switch (owner, 2 Dec 2026): no sentence split
   const [isTranslating, setIsTranslating] = useState(false);
   const [isExtracting, setIsExtracting] = useState(false);
   const [fileStatus, setFileStatus] = useState<string | null>(null);
@@ -246,6 +247,7 @@ export default function App() {
         tgt,
         ({ translation }) => setOutputText(translation),
         controller.signal,
+        whole,
       );
       if (result.translation) {
         const summary: LastResult = {
@@ -906,6 +908,18 @@ export default function App() {
                     />
                   </div>
                 </div>
+                <label
+                  className="inline-flex shrink-0 cursor-pointer select-none items-center gap-1.5 self-center text-xs text-zomi-muted"
+                  title="Off: the text is cut into sentences, each translated on its own, then joined. On: each line goes to the model in one piece (a test)."
+                >
+                  <input
+                    type="checkbox"
+                    checked={whole}
+                    onChange={(e) => setWhole(e.target.checked)}
+                    className="accent-zomi-red"
+                  />
+                  Whole text at once
+                </label>
                 <button
                   type="button"
                   onClick={handleTranslate}

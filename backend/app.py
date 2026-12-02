@@ -91,6 +91,7 @@ class TranslateRequest(BaseModel):
     text: str = Field(default="", max_length=max_chars_for_tokens(MAX_TRANSLATION_TOKENS))
     src_lang: str = "eng_Latn"
     tgt_lang: str = "pai_Latn"
+    whole: bool = False           # test switch: each line in one piece, not sentence by sentence
 
 
 class TranslateResponse(BaseModel):
@@ -160,6 +161,7 @@ class ZoTranslateRequest(BaseModel):
     source: str = "en"            # the language the visitor says the text is in
     target: str = ZO_DEFAULT_TARGET
     extra: list[str] = Field(default_factory=list)
+    whole: bool = False           # test switch: each line in one piece, not sentence by sentence
 
 
 @app.get("/api/zo/status")
@@ -194,7 +196,8 @@ def zo_translate(body: ZoTranslateRequest):
         if not wanted:
             raise HTTPException(status_code=400, detail="Choose a language to translate into.")
     try:
-        answers = zo_translate_all(body.text, wanted[0], wanted[1:], None if only_english else body.source)
+        answers = zo_translate_all(body.text, wanted[0], wanted[1:], None if only_english else body.source,
+                                   body.whole)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     good = [a for a in answers if not a.get("error")]
@@ -291,7 +294,7 @@ def translate(body: TranslateRequest):
         raise HTTPException(status_code=503, detail=detail)
 
     try:
-        result = engine.translate(body.text, body.src_lang, body.tgt_lang)
+        result = engine.translate(body.text, body.src_lang, body.tgt_lang, body.whole)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except RuntimeError as exc:
@@ -320,7 +323,7 @@ def translate_stream(body: TranslateRequest):
         route = None
         google_chars_used = 0
         try:
-            for chunk in engine.translate_stream(body.text, body.src_lang, body.tgt_lang):
+            for chunk in engine.translate_stream(body.text, body.src_lang, body.tgt_lang, body.whole):
                 partial = chunk["translation"]
                 current = chunk["current"]
                 total = chunk["total"]

@@ -70,6 +70,8 @@ export function ZoTranslator() {
   const [lastSourceLang, setLastSourceLang] = useState("en");
   const [notEnglish, setNotEnglish] = useState(false);   // source was English, but the text was not
   const [busy, setBusy] = useState(false);
+  const [whole, setWhole] = useState(false);          // test switch (owner, 2 Dec 2026): no sentence split
+  const [lastWhole, setLastWhole] = useState(false);
   // Live translation, as on Google Translate (owner, 30 Nov 2026): no button; the text is translated a moment
   // after the visitor stops typing. A newer request cancels the one before it, and a translation is written to
   // the log only once it has stayed on screen for LOG_AFTER_MS, so the log does not fill with half-typed words.
@@ -185,7 +187,7 @@ export function ZoTranslator() {
     setBusy(true);
     setError(null);
     try {
-      const r = await translateZo(runText, runSource, [runTarget], ctl.signal);
+      const r = await translateZo(runText, runSource, [runTarget], ctl.signal, whole);
       if (ctl.signal.aborted) return;
       // a server from before the side-by-side page answers with the first model only
       const got: ZoModelAnswer[] = r.models?.length
@@ -198,6 +200,7 @@ export function ZoTranslator() {
       setNotEnglish(runSource === "en" && r.source_english === false);
       setLastSource(runText);
       setLastSourceLang(runSource);
+      setLastWhole(whole);
       setLogIds({});
       setPicked({});
       setVote(null);
@@ -241,7 +244,8 @@ export function ZoTranslator() {
       clearAnswers();
       return;
     }
-    if (text === lastSource && source === lastSourceLang && answers[0]?.results[0]?.code === target) return;
+    if (text === lastSource && source === lastSourceLang && whole === lastWhole
+        && answers[0]?.results[0]?.code === target) return;
     // still typing: the translation on screen is not the final one, so it is not saved
     if (logTimer.current) window.clearTimeout(logTimer.current);
     logTimer.current = null;
@@ -249,7 +253,7 @@ export function ZoTranslator() {
     const t = window.setTimeout(() => void run({ text, source, target }), TYPE_PAUSE_MS);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [text, source, target, status?.ready]);
+  }, [text, source, target, whole, status?.ready]);
 
   const tryExample = (ex: (typeof EXAMPLES)[number]) => {
     setSource(ex.source);
@@ -357,7 +361,18 @@ export function ZoTranslator() {
           />
           <div className="flex items-center justify-between gap-2 px-4 pb-2 text-xs text-zomi-muted" aria-live="polite">
             <span>{stateLine}</span>
-            <span>{busy ? "Translating…" : ""}</span>
+            <span className="inline-flex items-center gap-3">
+              <span>{busy ? "Translating…" : ""}</span>
+              <label className="inline-flex cursor-pointer select-none items-center gap-1.5" title="Off: the text is cut into sentences, each translated on its own, then joined. On: each line goes to the model in one piece (a test).">
+                <input
+                  type="checkbox"
+                  checked={whole}
+                  onChange={(e) => setWhole(e.target.checked)}
+                  className="accent-zomi-red"
+                />
+                Whole text at once
+              </label>
+            </span>
           </div>
         </div>
 

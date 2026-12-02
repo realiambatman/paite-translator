@@ -147,6 +147,7 @@ export function translateTextStream(
   tgtLang: LangCode,
   onChunk: (update: StreamUpdate) => void,
   signal?: AbortSignal,
+  whole = false,   // test switch: each line in one piece, not sentence by sentence
 ): Promise<StreamResult> {
   return new Promise((resolve, reject) => {
     fetch(`${API_BASE}/api/translate/stream`, {
@@ -156,6 +157,7 @@ export function translateTextStream(
         text,
         src_lang: srcLang,
         tgt_lang: tgtLang,
+        whole,
       }),
       signal,
     })
@@ -431,12 +433,13 @@ export function translateZo(
   source: string,
   targets: string[],
   signal?: AbortSignal,
+  whole = false,   // test switch: each line in one piece, not sentence by sentence
 ): Promise<ZoTranslation> {
   return request("/api/zo/translate", {
     method: "POST",
     signal,
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text, source, target: targets[0] ?? "en", extra: targets.slice(1) }),
+    body: JSON.stringify({ text, source, target: targets[0] ?? "en", extra: targets.slice(1), whole }),
   });
 }
 
