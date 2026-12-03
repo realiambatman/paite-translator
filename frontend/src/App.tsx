@@ -42,14 +42,15 @@ import { isImageFile, isSupportedUploadFile } from "./utils/cropImage";
 // small text classifiers; "paite" is the fine-tuned Paite translator (NLLB), greyed out while the server has
 // it switched off.
 type Mode = "zo" | "checks" | "paite";
+// The Paite translator is the first tab and the default again (owner, 3 Dec 2026); #zo and #checks open the others.
 const modeFromHash = (): Mode =>
   typeof location === "undefined"
-    ? "zo"
-    : location.hash === "#paite"
-      ? "paite"
+    ? "paite"
+    : location.hash === "#zo"
+      ? "zo"
       : location.hash === "#checks"
         ? "checks"
-        : "zo";
+        : "paite";
 
 const HF_LANGS = new Set<LangCode>(["eng_Latn", "pai_Latn"]);
 const ENGLISH: LangCode = "eng_Latn";
@@ -639,9 +640,9 @@ export default function App() {
           aria-label="What to try"
         >
           {([
-            ["zo", "Translate", ""],
-            ["checks", "Text checks", "four small models"],
             ["paite", "Paite translator", nllbOn ? "fine-tuned" : "switched off for now"],
+            ["zo", "Zo small", ""],
+            ["checks", "Text checks", "four small models"],
           ] as const).map(([key, title, detail]) => {
             const resting = key === "paite" && !nllbOn;
             return (
@@ -650,13 +651,11 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   setMode(key);
-                  window.history.replaceState(null, "", key === "zo" ? location.pathname + location.search : `#${key}`);
+                  window.history.replaceState(null, "", key === "paite" ? location.pathname + location.search : `#${key}`);
                 }}
                 role="tab"
                 aria-selected={mode === key}
                 className={`-mb-px rounded-t-xl border px-3 py-2 text-left transition sm:px-4 ${
-                  key === "paite" ? "ml-auto" : ""
-                } ${
                   mode === key
                     ? "border-stone-300/70 border-b-zomi-cream bg-zomi-cream font-semibold text-zomi-ink"
                     : resting
@@ -841,7 +840,7 @@ export default function App() {
           )}
 
           <div className="grid md:grid-cols-2">
-            <section className="flex min-h-[320px] flex-col md:min-h-[440px] md:border-r md:border-stone-300/50">
+            <section className="flex min-h-[260px] flex-col md:min-h-[360px] md:border-r md:border-stone-300/50">
               <div className="flex items-center justify-between gap-2 px-4 pt-3 text-xs text-zomi-muted">
                 <span>{langLabel(languages, srcLang)}</span>
                 {inputText && (
@@ -869,7 +868,7 @@ export default function App() {
                 placeholder="Type, paste, or upload a photo of text…"
                 disabled={busy}
                 aria-label={`Text in ${langLabel(languages, srcLang)}`}
-                className="min-h-[220px] flex-1 resize-none border-0 bg-transparent px-4 py-2 text-[17px] leading-relaxed text-zomi-ink outline-none placeholder:text-stone-400 disabled:opacity-70 md:min-h-[320px]"
+                className="min-h-[160px] flex-1 resize-none border-0 bg-transparent px-4 py-2 text-[17px] leading-relaxed text-zomi-ink outline-none placeholder:text-stone-400 disabled:opacity-70 md:min-h-[240px]"
               />
               <div className="flex items-end justify-between gap-3 border-t border-stone-300/40 px-4 py-3">
                 <div className="min-w-0 flex-1">
@@ -941,7 +940,7 @@ export default function App() {
               </div>
             </section>
 
-            <section className="flex min-h-[320px] flex-col border-t border-stone-300/50 bg-white/40 md:min-h-[440px] md:border-t-0">
+            <section className="flex min-h-[260px] flex-col border-t border-stone-300/50 bg-white/40 md:min-h-[360px] md:border-t-0">
               <div className="flex items-center justify-between gap-2 px-4 pt-3 text-xs text-zomi-red-dark">
                 <span>{langLabel(languages, tgtLang)}</span>
                 {outputText && !isTranslating && (
@@ -956,7 +955,7 @@ export default function App() {
               </div>
               <div
                 ref={outputRef}
-                className="min-h-[220px] flex-1 overflow-y-auto px-4 py-2 md:min-h-[320px]"
+                className="min-h-[160px] flex-1 overflow-y-auto px-4 py-2 md:min-h-[240px]"
               >
                 {outputText ? (
                   <p className="whitespace-pre-wrap font-serif text-[19px] leading-[1.7] text-zomi-ink">
@@ -1050,7 +1049,7 @@ export default function App() {
           </h2>
           <div className="space-y-3 text-sm leading-relaxed text-zomi-muted">
             <p>
-              Translate runs on our own model, trained from scratch on Zo text. It translates between English
+              Zo small is our own model, trained from scratch on Zo text. It translates between English
               and Paite, Mizo, Tedim, Hmar, Thadou, Vaiphei, Gangte, Simte, Zou, Hakha, Falam and Siyin, and
               straight from one Zo language into another.
             </p>

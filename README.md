@@ -10,7 +10,7 @@ switched off from 30 November to 3 December to leave memory to two Zo models und
 (`NLLB_ENABLED=1`, the default). `NLLB_ENABLED=0` and a rebuild switch it off again (not downloaded, not loaded,
 its tab greyed out with an "I want it back" button). Next to it:
 
-- **Translate**: our own model, "Zo small" (`zo-translate-small-ft-reviewed-v1`: `zo-translate-small` fine-tuned
+- **Zo small** tab (second, after the Paite translator, which is the first tab and the default again since 3 Dec 2026; both tabs share one layout): our own model, "Zo small" (`zo-translate-small-ft-reviewed-v1`: `zo-translate-small` fine-tuned
   on reviewed lines), `backend/zo_model.py`. Each translation can be rated and corrected. From 30 Nov to 3 Dec
   2026 the first version (`zo-translate-small`) answered beside it and visitors chose; `ZO_OLD_ENABLED=1` brings
   that side-by-side view back.

@@ -280,6 +280,17 @@ export function ZoTranslator() {
     }
   };
 
+  const [copied, setCopied] = useState(false);
+  const copy = async (t: string) => {
+    try {
+      await navigator.clipboard.writeText(t);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      // clipboard blocked: nothing else to do
+    }
+  };
+
   const ready = !!status?.ready;
   const stateLine = !status
     ? "Checking the models…"
@@ -297,7 +308,8 @@ export function ZoTranslator() {
     <>
     <div className="mt-3 overflow-hidden rounded-2xl border border-stone-300/60 bg-zomi-paper shadow-[0_1px_0_rgb(28_25_23/0.04),0_12px_32px_-16px_rgb(28_25_23/0.18)]">
       {/* The two languages side by side with the swap button between them. */}
-      <div className="flex min-w-0 items-center gap-1 border-b border-stone-300/50 px-3 py-1.5 sm:px-4">
+      <div className="border-b border-stone-300/50 px-3 py-2.5 sm:px-4">
+      <div className="flex min-w-0 items-center gap-1 md:w-1/2">
         <LanguagePicker
           value={source}
           onChange={changeSource}
@@ -305,13 +317,12 @@ export function ZoTranslator() {
           disabled={!ready}
           ariaLabel="The language your text is in"
           className="flex-1"
-          prominent
         />
         <button
           type="button"
           onClick={swap}
           disabled={!ready}
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-zomi-red transition hover:bg-white disabled:opacity-50"
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-zomi-red transition hover:bg-white disabled:opacity-50"
           aria-label="Swap languages"
           title="Swap languages"
         >
@@ -326,9 +337,8 @@ export function ZoTranslator() {
           disabled={!ready}
           ariaLabel="The language to translate into"
           align="right"
-          className="flex-1"
-          prominent
         />
+      </div>
       </div>
 
       {error && (
@@ -343,6 +353,101 @@ export function ZoTranslator() {
         </p>
       )}
 
+      {models.length === 1 ? (
+        // One model (the usual case since 3 Dec 2026): the Paite tab's layout, the model's name on the tab only.
+        (() => {
+          const m = models[0];
+          const a = answers.find((x) => x.id === m.id);
+          const res = a && a.results.length > 0 ? a.results[0] : null;
+          const failed = a?.error || (!a && m.error);
+          return (
+            <div className="grid md:grid-cols-2">
+              <section className="flex min-h-[260px] flex-col md:min-h-[360px] md:border-r md:border-stone-300/50">
+                <div className="flex items-center justify-between gap-2 px-4 pt-3 text-xs text-zomi-muted">
+                  <span>{short(source)}</span>
+                  {text && (
+                    <button
+                      type="button"
+                      onClick={() => setText("")}
+                      className="rounded-full px-2 py-0.5 text-zomi-muted transition hover:bg-white hover:text-zomi-red"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <textarea
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  placeholder={fromEnglish ? "Type English text here." : `Type ${short(source)} text here.`}
+                  aria-label="Text to translate"
+                  className="min-h-[160px] flex-1 resize-none border-0 bg-transparent px-4 py-2 text-[17px] leading-relaxed text-zomi-ink outline-none placeholder:text-stone-400 md:min-h-[240px]"
+                />
+                <div className="flex items-center justify-between gap-3 border-t border-stone-300/40 px-4 py-3 text-xs text-zomi-muted" aria-live="polite">
+                  <span>{busy ? "Translating…" : stateLine}</span>
+                  <label
+                    className="inline-flex shrink-0 cursor-pointer select-none items-center gap-1.5"
+                    title="Off: the text is cut into sentences, each translated on its own, then joined. On: each line goes to the model in one piece (a test)."
+                  >
+                    <input
+                      type="checkbox"
+                      checked={whole}
+                      onChange={(e) => setWhole(e.target.checked)}
+                      className="accent-zomi-red"
+                    />
+                    Whole text at once
+                  </label>
+                </div>
+              </section>
+              <section className="flex min-h-[260px] flex-col border-t border-stone-300/50 bg-white/40 md:min-h-[360px] md:border-t-0">
+                <div className="flex items-center justify-between gap-2 px-4 pt-3 text-xs text-zomi-red-dark">
+                  <span>{short(res?.code ?? target)}</span>
+                  {res && a && (
+                    <button
+                      type="button"
+                      onClick={() => void copy(shown(a))}
+                      className="rounded-full px-2 py-0.5 text-zomi-muted transition hover:bg-white hover:text-zomi-red"
+                    >
+                      {copied ? "Copied" : "Copy"}
+                    </button>
+                  )}
+                </div>
+                <div className="min-h-[160px] flex-1 overflow-y-auto px-4 py-2 md:min-h-[240px]">
+                  {res && a ? (
+                    <p className="whitespace-pre-wrap font-serif text-[19px] leading-[1.7] text-zomi-ink">{shown(a)}</p>
+                  ) : failed ? (
+                    <p className="pt-1 text-sm text-zomi-red-dark">The model did not answer. Please try again.</p>
+                  ) : !m.ready ? (
+                    <p className="pt-1 text-sm text-zomi-muted">The model is still loading on the server…</p>
+                  ) : (
+                    <p className="pt-1 font-serif text-lg italic text-stone-400">
+                      {busy ? "Translating…" : `${short(target)} appears here.`}
+                    </p>
+                  )}
+                </div>
+                {res && a && (
+                  <FeedbackPanel
+                    key={`${lastSource}::${m.id}::${res.translation}`}
+                    result={{
+                      srcText: lastSource,
+                      srcLang: lastSourceLang,
+                      tgtLang: res.code,
+                      translation: res.translation,
+                      route: a.route || ZO_ROUTE,
+                      pivotEnglish: null,
+                      translationId: logIds[m.id] ?? null,
+                    }}
+                    outputText={shown(a)}
+                    alternatives={res.alternatives ?? []}
+                    tgtLabel={short(res.code)}
+                    onPickAlternative={(alt) => setPicked((cur) => ({ ...cur, [m.id]: alt }))}
+                  />
+                )}
+              </section>
+            </div>
+          );
+        })()
+      ) : (
+      <>
       {/* Your text, then the models. On a wide screen each model is a column (its answer above, its suggestions and
           feedback below). On a phone the two answers come first, one under the other, so the second model is not
           missed below the first one's suggestions; the suggestions and feedback follow (owner, 30 Nov 2026). */}
@@ -493,6 +598,8 @@ export function ZoTranslator() {
           })}
         </div>
       </div>
+      </>
+      )}
 
       {answered.length > 1 && (
         <div
