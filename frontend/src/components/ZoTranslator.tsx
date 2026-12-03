@@ -70,7 +70,7 @@ export function ZoTranslator() {
   const [lastSourceLang, setLastSourceLang] = useState("en");
   const [notEnglish, setNotEnglish] = useState(false);   // source was English, but the text was not
   const [busy, setBusy] = useState(false);
-  const [whole, setWhole] = useState(false);          // test switch (owner, 2 Dec 2026): no sentence split
+  const [whole, setWhole] = useState(true);           // on by default (owner, 3 Dec 2026): our models use the context of the whole line
   const [lastWhole, setLastWhole] = useState(false);
   // Live translation, as on Google Translate (owner, 30 Nov 2026): no button; the text is translated a moment
   // after the visitor stops typing. A newer request cancels the one before it, and a translation is written to
