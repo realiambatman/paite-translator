@@ -35,8 +35,8 @@ ARG INFERENCE_BACKEND=ctranslate2
 ARG MODEL_REPO=sensix-zo/nllb-paite-600m-v15
 ARG CT2_MODEL_REPO=sensix-zo/nllb-paite-600m-v15-ct2
 ARG HF_TOKEN=
-# The fine-tuned Paite model (NLLB) is switched off for now: not downloaded, not loaded. 1 brings it back.
-ARG NLLB_ENABLED=0
+# The fine-tuned Paite model (NLLB): on (back since 3 Dec 2026). 0 leaves it out: not downloaded, not loaded.
+ARG NLLB_ENABLED=1
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

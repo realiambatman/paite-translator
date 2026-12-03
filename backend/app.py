@@ -20,10 +20,10 @@ from zo_model import (DEFAULT_EXTRA as ZO_DEFAULT_EXTRA, DEFAULT_TARGET as ZO_DE
 from classifiers import classifiers, load_in_background as classifiers_load
 import model_feedback
 
-# The fine-tuned Paite model (NLLB) is switched off for now (30 Nov 2026) to leave the server's memory to the
-# models being tested. Its code stays: NLLB_ENABLED=1 (and a rebuild, so the model is downloaded) brings it back.
+# The fine-tuned Paite model (NLLB): switched off 30 Nov 2026 to leave memory to two Zo models under test, back on
+# since 3 Dec (only one Zo model is loaded now). NLLB_ENABLED=0 (and a rebuild) switches it off again.
 # While it is off, translation.py is not even imported, because that would load PyTorch.
-NLLB_ENABLED = os.environ.get("NLLB_ENABLED", "0").strip().lower() in ("1", "true", "on", "yes")
+NLLB_ENABLED = os.environ.get("NLLB_ENABLED", "1").strip().lower() in ("1", "true", "on", "yes")
 NLLB_OFF_MESSAGE = "The fine-tuned Paite model is switched off for now. Use the Zo models on this page."
 
 

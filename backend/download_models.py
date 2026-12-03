@@ -15,9 +15,9 @@ token = os.environ.get("HF_TOKEN") or None
 nltk.download("punkt", quiet=True)
 nltk.download("punkt_tab", quiet=True)
 
-# The fine-tuned Paite model (NLLB) is switched off for now (app.py, NLLB_ENABLED): it is then not downloaded
-# either, which keeps about 660 MB out of the image. NLLB_ENABLED=1 and a rebuild bring it back.
-nllb_enabled = os.environ.get("NLLB_ENABLED", "0").strip().lower() in ("1", "true", "on", "yes")
+# The fine-tuned Paite model (NLLB), on by default (app.py, NLLB_ENABLED). NLLB_ENABLED=0 leaves it out of the
+# image too (about 660 MB).
+nllb_enabled = os.environ.get("NLLB_ENABLED", "1").strip().lower() in ("1", "true", "on", "yes")
 if not nllb_enabled:
     print("NLLB is switched off (NLLB_ENABLED): its model is not downloaded.")
 elif backend == "ctranslate2":

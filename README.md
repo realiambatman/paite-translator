@@ -5,10 +5,10 @@ built-in loop for collecting corrections and improving the model over time.
 
 English ↔ Paite runs on a fine-tuned NLLB-200 model served from this app.
 
-**Since 30 November 2026 the page is a place to try our own models.** The fine-tuned NLLB model is switched
-off (`NLLB_ENABLED=0`, the default: not downloaded during the build, not loaded, its tab greyed out with an
-"I want it back" button). Nothing of it is removed; `NLLB_ENABLED=1` and a rebuild bring it back. What runs
-instead:
+**Since 30 November 2026 the page is also a place to try our own models.** The fine-tuned NLLB model was
+switched off from 30 November to 3 December to leave memory to two Zo models under test; it is back on
+(`NLLB_ENABLED=1`, the default). `NLLB_ENABLED=0` and a rebuild switch it off again (not downloaded, not loaded,
+its tab greyed out with an "I want it back" button). Next to it:
 
 - **Translate**: our own model, "Zo small" (`zo-translate-small-ft-reviewed-v1`: `zo-translate-small` fine-tuned
   on reviewed lines), `backend/zo_model.py`. Each translation can be rated and corrected. From 30 Nov to 3 Dec
