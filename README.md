@@ -10,10 +10,10 @@ off (`NLLB_ENABLED=0`, the default: not downloaded during the build, not loaded,
 "I want it back" button). Nothing of it is removed; `NLLB_ENABLED=1` and a rebuild bring it back. What runs
 instead:
 
-- **Translate**: every request is answered by two models side by side, `zo-translate-small` and the same model
-  fine-tuned on reviewed lines (`zo-translate-small-ft-reviewed-v1`), `backend/zo_model.py`. Visitors press
-  "I prefer this one" (or "No difference" / "Neither is right"); each translation can still be rated and
-  corrected on its own.
+- **Translate**: our own model, "Zo small" (`zo-translate-small-ft-reviewed-v1`: `zo-translate-small` fine-tuned
+  on reviewed lines), `backend/zo_model.py`. Each translation can be rated and corrected. From 30 Nov to 3 Dec
+  2026 the first version (`zo-translate-small`) answered beside it and visitors chose; `ZO_OLD_ENABLED=1` brings
+  that side-by-side view back.
 - **Text checks**: the four small classifiers of `sensix-zo/zo-classifiers` (language, natural or machine,
   real sentence, kind of text), `backend/classifiers.py`.
 - **Admin, "Models" tab**: how many prefer which model (overall and by language, with the latest choices), and

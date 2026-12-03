@@ -22,10 +22,10 @@ export const ZO_ROUTE = "own-125m";
 const MAIN = new Set(["en", "pck", "lus", "ctd", "hmr", "tcz", "vap", "zom", "smt", "gnb", "cnh", "cfm", "csy"]);
 const NEIGHBOURS = /^(hi|my|mni)(_|$)/;
 const FIRST_MODEL: ZoModelInfo = {
-  id: "small",
+  id: "small-ft",
   label: "Zo small",
-  note: "Trained from scratch on Zo text.",
-  route: ZO_ROUTE,
+  note: "Trained from scratch on Zo text, then one more pass over lines that reviewers checked and corrected.",
+  route: "own-125m-ft1",
   ready: true,
   error: null,
 };

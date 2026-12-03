@@ -38,7 +38,7 @@ import { ImageCropModal } from "./components/ImageCropModal";
 import { UploadFileModal } from "./components/UploadFileModal";
 import { isImageFile, isSupportedUploadFile } from "./utils/cropImage";
 
-// The page's tabs. "zo" (the two Zo models side by side) is the one a visitor lands on; "checks" is the four
+// The page's tabs. "zo" (our own Zo model, "Zo small") is the one a visitor lands on; "checks" is the four
 // small text classifiers; "paite" is the fine-tuned Paite translator (NLLB), greyed out while the server has
 // it switched off.
 type Mode = "zo" | "checks" | "paite";
@@ -639,7 +639,7 @@ export default function App() {
           aria-label="What to try"
         >
           {([
-            ["zo", "Translate", "two Zo models side by side"],
+            ["zo", "Translate", ""],
             ["checks", "Text checks", "four small models"],
             ["paite", "Paite translator", nllbOn ? "fine-tuned" : "switched off for now"],
           ] as const).map(([key, title, detail]) => {
@@ -1046,7 +1046,7 @@ export default function App() {
 
         <section className="mt-10 grid gap-6 border-t border-stone-300/50 pt-6 md:grid-cols-[1fr_2fr]">
           <h2 className="font-serif text-xl font-semibold leading-tight text-zomi-ink">
-            A place to try our Zo language models, and to tell us which is better.
+            A place to try our own Zo language models.
           </h2>
           <div className="space-y-3 text-sm leading-relaxed text-zomi-muted">
             <p>
@@ -1055,9 +1055,8 @@ export default function App() {
               straight from one Zo language into another.
             </p>
             <p>
-              Two versions answer every time: the model as it was first trained, and the same model after one
-              more pass over lines that reviewers checked and corrected. Choose the translation you prefer.
-              Your choices decide which version stays.
+              After that first training it had one more pass over lines that reviewers checked and corrected.
+              You can rate a translation or correct it; your corrections help the next version.
             </p>
             <p>
               Text checks are four very small models that label a line of text: its language, whether a

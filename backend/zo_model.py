@@ -11,12 +11,12 @@ the page, owner 2 Dec 2026) gives the model each line in one piece instead, up t
 It runs through CTranslate2 (int8, a few times faster on CPU) from sensix-zo/zo-translate-small-ct2,
 and falls back to the PyTorch model when that copy is missing or does not load (or ZO_BACKEND=pytorch).
 
-Two models are loaded and every request is answered by both, side by side (30 Nov 2026), so visitors can say
-which they prefer:
-  small      zo-translate-small as trained from scratch
-  small-ft   shown as "Zo small v2" (owner, 30 Nov): the same model after one more pass over lines that
-             reviewers checked and corrected
-             (sensix-zo/zo-translate-small-ft-reviewed-v1). ZO_FT_ENABLED=0 leaves it out.
+From 30 Nov 2026 two models answered side by side ("Zo small" and "Zo small v2") so visitors could say which they
+preferred. Since 3 Dec 2026 (owner: "remove zo small, keep zo small v2 only but rename it to zo small") only the
+fine-tuned one is served, under the name "Zo small":
+  small-ft   zo-translate-small after one more pass over lines that reviewers checked and corrected
+             (sensix-zo/zo-translate-small-ft-reviewed-v1); key and log route ("own-125m-ft1") unchanged
+  small      the model as trained from scratch; off, ZO_OLD_ENABLED=1 brings it back beside the other
 """
 
 import json
@@ -34,7 +34,7 @@ ZO_FT_MODEL_REPO = os.environ.get("ZO_FT_MODEL_REPO", "sensix-zo/zo-translate-sm
 ZO_FT_MODEL_PATH_FILE = Path(os.environ.get("ZO_FT_MODEL_PATH_FILE", "/app/.zo_ft_model_path"))
 ZO_FT_CT2_MODEL_REPO = os.environ.get("ZO_FT_CT2_MODEL_REPO", "sensix-zo/zo-translate-small-ft-reviewed-v1-ct2")
 ZO_FT_CT2_PATH_FILE = Path(os.environ.get("ZO_FT_CT2_PATH_FILE", "/app/.zo_ft_ct2_path"))
-ZO_FT_ENABLED = os.environ.get("ZO_FT_ENABLED", "1").strip().lower() not in ("0", "false", "off", "no")
+ZO_OLD_ENABLED = os.environ.get("ZO_OLD_ENABLED", "0").strip().lower() in ("1", "true", "on", "yes")
 ZO_BACKEND = os.environ.get("ZO_BACKEND", "ctranslate2").lower()   # "pytorch" skips CTranslate2
 CT2_COMPUTE_TYPE = os.environ.get("ZO_CT2_COMPUTE_TYPE", "int8")
 CT2_THREADS = int(os.environ.get("ZO_CT2_THREADS", "0")) or max(1, min(4, os.cpu_count() or 1))
@@ -207,12 +207,12 @@ class ZoModel:
                 "ready": self.ready, "error": self.error}
 
 
-zo = ZoModel("small", "Zo small", "Trained from scratch on Zo text.", "own-125m",
+zo = ZoModel("small", "Zo small (first version)", "Trained from scratch on Zo text.", "own-125m",
              ZO_MODEL_REPO, ZO_MODEL_PATH_FILE, ZO_CT2_MODEL_REPO, ZO_CT2_PATH_FILE)
-zo_ft = ZoModel("small-ft", "Zo small v2", "The same model after one more pass over lines that "
+zo_ft = ZoModel("small-ft", "Zo small", "Trained from scratch on Zo text, then one more pass over lines that "
                 "reviewers checked and corrected.", "own-125m-ft1",
                 ZO_FT_MODEL_REPO, ZO_FT_MODEL_PATH_FILE, ZO_FT_CT2_MODEL_REPO, ZO_FT_CT2_PATH_FILE)
-MODELS: list[ZoModel] = [zo] + ([zo_ft] if ZO_FT_ENABLED else [])
+MODELS: list[ZoModel] = ([zo] if ZO_OLD_ENABLED else []) + [zo_ft]
 
 
 def ready_models() -> list[ZoModel]:

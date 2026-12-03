@@ -35,39 +35,26 @@ else:
     MODEL_PATH_FILE.write_text(model_path, encoding="utf-8")
     print(f"Model download complete ({backend}): {model_path}")
 
-# Our own model for English and the Zo languages (zo_model.py)
-ZO_MODEL_PATH_FILE = Path(os.environ.get("ZO_MODEL_PATH_FILE", "/app/.zo_model_path"))
-zo_repo = os.environ.get("ZO_MODEL_REPO", "sensix-zo/zo-translate-small")
+# Our own model for English and the Zo languages (zo_model.py). Since 3 Dec 2026 only the fine-tuned copy is served
+# ("Zo small"); its CTranslate2 copy is baked in, the PyTorch copy downloads at startup only if that one fails.
+ZO_FT_CT2_PATH_FILE = Path(os.environ.get("ZO_FT_CT2_PATH_FILE", "/app/.zo_ft_ct2_path"))
+zo_ft_ct2_repo = os.environ.get("ZO_FT_CT2_MODEL_REPO", "sensix-zo/zo-translate-small-ft-reviewed-v1-ct2")
 try:
-    zo_path = snapshot_download(repo_id=zo_repo, token=token)
-    ZO_MODEL_PATH_FILE.write_text(zo_path, encoding="utf-8")
-    print(f"Zo model download complete: {zo_path}")
+    zo_ft_ct2_path = snapshot_download(repo_id=zo_ft_ct2_repo, token=token)
+    ZO_FT_CT2_PATH_FILE.write_text(zo_ft_ct2_path, encoding="utf-8")
+    print(f"Zo CTranslate2 model download complete: {zo_ft_ct2_path}")
 except Exception as exc:  # the site still builds; the model then downloads when the app starts
     print(f"Zo model not downloaded during the build ({type(exc).__name__}); it will load at startup.")
 
-# The same model converted to CTranslate2 int8, which zo_model.py prefers (the PyTorch copy above is the fallback)
-ZO_CT2_PATH_FILE = Path(os.environ.get("ZO_CT2_PATH_FILE", "/app/.zo_ct2_path"))
-zo_ct2_repo = os.environ.get("ZO_CT2_MODEL_REPO", "sensix-zo/zo-translate-small-ct2")
-try:
-    zo_ct2_path = snapshot_download(repo_id=zo_ct2_repo, token=token)
-    ZO_CT2_PATH_FILE.write_text(zo_ct2_path, encoding="utf-8")
-    print(f"Zo CTranslate2 model download complete: {zo_ct2_path}")
-except Exception as exc:  # the site still builds; the app then uses the PyTorch copy
-    print(f"Zo CTranslate2 model not downloaded during the build ({type(exc).__name__}); "
-          "the PyTorch copy will be used.")
-
-# The fine-tuned copy of the same model, shown side by side with it (zo_model.py, "small-ft"). Only the
-# CTranslate2 copy is baked in; without it the page shows the first model alone.
-if os.environ.get("ZO_FT_ENABLED", "1").strip().lower() not in ("0", "false", "off", "no"):
-    ZO_FT_CT2_PATH_FILE = Path(os.environ.get("ZO_FT_CT2_PATH_FILE", "/app/.zo_ft_ct2_path"))
-    zo_ft_ct2_repo = os.environ.get("ZO_FT_CT2_MODEL_REPO", "sensix-zo/zo-translate-small-ft-reviewed-v1-ct2")
+# The first version of the model, served beside it only with ZO_OLD_ENABLED=1.
+if os.environ.get("ZO_OLD_ENABLED", "0").strip().lower() in ("1", "true", "on", "yes"):
+    ZO_CT2_PATH_FILE = Path(os.environ.get("ZO_CT2_PATH_FILE", "/app/.zo_ct2_path"))
     try:
-        zo_ft_ct2_path = snapshot_download(repo_id=zo_ft_ct2_repo, token=token)
-        ZO_FT_CT2_PATH_FILE.write_text(zo_ft_ct2_path, encoding="utf-8")
-        print(f"Fine-tuned Zo CTranslate2 model download complete: {zo_ft_ct2_path}")
+        zo_ct2_path = snapshot_download(repo_id=os.environ.get("ZO_CT2_MODEL_REPO", "sensix-zo/zo-translate-small-ct2"),
+                                        token=token)
+        ZO_CT2_PATH_FILE.write_text(zo_ct2_path, encoding="utf-8")
     except Exception as exc:
-        print(f"Fine-tuned Zo model not downloaded during the build ({type(exc).__name__}); "
-              "the page will show the first model alone.")
+        print(f"First Zo model not downloaded during the build ({type(exc).__name__}); it will load at startup.")
 
 # The four small text classifiers (classifiers.py), about 13 MB together.
 ZO_CLASSIFIERS_PATH_FILE = Path(os.environ.get("ZO_CLASSIFIERS_PATH_FILE", "/app/.zo_classifiers_path"))
