@@ -76,6 +76,10 @@ const EXAMPLES: { text: string; src: LangCode; tgt: LangCode }[] = [
   },
 ];
 
+const TYPE_PAUSE_MS = 600;     // translate this long after the last key press (as on the Zo tab)
+const GOOGLE_PAUSE_MS = 1200;  // longer for pairs through Google: each request counts against the daily limit
+const LOG_AFTER_MS = 3000;     // keep (history, log) a translation only once the text has stayed unchanged this long
+
 function needsGoogleRoute(src: LangCode, tgt: LangCode): boolean {
   if (src === tgt) return false;
   return !(HF_LANGS.has(src) && HF_LANGS.has(tgt));
@@ -131,6 +135,26 @@ export default function App() {
     null,
   );
   const abortRef = useRef<AbortController | null>(null);
+  // Live translation, as on the Zo tab (owner, 3 Dec 2026): no button; the text is translated a moment after
+  // typing stops. lastRun is what was last sent, so nothing is sent twice; the history entry and the
+  // translation log are written only once the text has stayed unchanged for LOG_AFTER_MS, so half-typed
+  // words are not kept.
+  const lastRun = useRef("");
+  const runKey = (text: string, src: LangCode, tgt: LangCode) => `${src}|${tgt}|${whole ? 1 : 0}|${text}`;
+  const logTimer = useRef<number | null>(null);
+  const pendingLog = useRef<(() => void) | null>(null);
+  const flushLog = () => {
+    if (logTimer.current) window.clearTimeout(logTimer.current);
+    logTimer.current = null;
+    const f = pendingLog.current;
+    pendingLog.current = null;
+    f?.();
+  };
+  const dropLog = () => {
+    if (logTimer.current) window.clearTimeout(logTimer.current);
+    logTimer.current = null;
+    pendingLog.current = null;
+  };
   const outputRef = useRef<HTMLDivElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
 
@@ -234,10 +258,11 @@ export default function App() {
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
+    lastRun.current = runKey(text, src, tgt);
+    dropLog();      // the text changed: the translation before it is not kept
 
     setIsTranslating(true);
     setError(null);
-    setOutputText("");
     setLastResult(null);
     setAlternatives([]);
 
@@ -261,12 +286,6 @@ export default function App() {
           translationId: null,
         };
         setLastResult(summary);
-        setHistory((prev) =>
-          pushHistory(
-            { srcLang: src, tgtLang: tgt, srcText: text, tgtText: result.translation },
-            prev,
-          ),
-        );
 
         const wantsAlternatives =
           (status?.decoding?.alternatives ?? false) &&
@@ -280,11 +299,16 @@ export default function App() {
           if (!controller.signal.aborted) setAlternatives(alts);
         });
 
-        void (async () => {
-          if (result.googleCharsUsed && result.googleCharsUsed > 0) {
-            await incrementGoogleQuota(result.googleCharsUsed);
-            await refreshQuota();
-          }
+        if (result.googleCharsUsed && result.googleCharsUsed > 0) {
+          void incrementGoogleQuota(result.googleCharsUsed).then(refreshQuota);
+        }
+        pendingLog.current = () => void (async () => {
+          setHistory((prev) =>
+            pushHistory(
+              { srcLang: src, tgtLang: tgt, srcText: text, tgtText: result.translation },
+              prev,
+            ),
+          );
           // Give the beam alternatives a few seconds so they are logged too.
           const alts = await Promise.race([
             alternativesPromise,
@@ -310,6 +334,7 @@ export default function App() {
             );
           }
         })();
+        logTimer.current = window.setTimeout(flushLog, LOG_AFTER_MS);
       }
     } catch (err) {
       if (err instanceof Error && err.name === "AbortError") return;
@@ -323,6 +348,39 @@ export default function App() {
   };
 
   const handleTranslate = () => runTranslation(inputText, srcLang, tgtLang);
+
+  // Translate a moment after the text, a language or the switch changes; an empty box clears the answer.
+  // Pairs that go through Google wait a little longer, as each request counts against the daily limit.
+  useEffect(() => {
+    if (!status?.ready || isExtracting) return;
+    if (!inputText.trim()) {
+      abortRef.current?.abort();
+      dropLog();
+      lastRun.current = "";
+      setOutputText("");
+      setLastResult(null);
+      setAlternatives([]);
+      return;
+    }
+    if (runKey(inputText, srcLang, tgtLang) === lastRun.current) return;
+    dropLog();
+    const t = window.setTimeout(
+      () => void runTranslation(inputText, srcLang, tgtLang),
+      needsGoogleRoute(srcLang, tgtLang) ? GOOGLE_PAUSE_MS : TYPE_PAUSE_MS,
+    );
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inputText, srcLang, tgtLang, whole, status?.ready, isExtracting]);
+
+  // a translation still waiting to be logged is saved at once when the visitor leaves the page
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === "hidden") flushLog();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    return () => document.removeEventListener("visibilitychange", onHide);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handlePivotRetranslate = (english: string) => {
     if (!lastResult || !english.trim()) return;
@@ -349,6 +407,7 @@ export default function App() {
   };
 
   const handleHistoryPick = (item: HistoryItem) => {
+    lastRun.current = runKey(item.srcText, item.srcLang, item.tgtLang);   // shown as it was, not sent again
     setInputText(item.srcText);
     setSrcLang(item.srcLang);
     setTgtLang(item.tgtLang);
@@ -367,7 +426,7 @@ export default function App() {
       if (simplified.trim() && simplified.trim() !== inputText.trim()) {
         setSimplifyBackup(inputText);
         setInputText(simplified);
-        setFileStatus("English simplified for the Paite model. Review it, then click Translate.");
+        setFileStatus("English simplified for the Paite model. Review it; the translation follows it.");
       } else {
         setFileStatus("Text is already simple enough.");
       }
@@ -445,7 +504,7 @@ export default function App() {
                   : "file";
       const storedLabel = extracted.storage_url ? " · saved to storage" : "";
       setFileStatus(
-        `Text extracted from ${extracted.filename} (${methodLabel})${storedLabel}. Edit if needed, then click Translate.`,
+        `Text extracted from ${extracted.filename} (${methodLabel})${storedLabel}. Edit it if needed; the translation follows it.`,
       );
 
       if (
@@ -698,13 +757,13 @@ export default function App() {
                 value={srcLang}
                 onChange={setSrcLang}
                 languages={availableLanguages}
-                disabled={busy}
+                disabled={isExtracting}
                 ariaLabel="The language your text is in"
               />
               <button
                 type="button"
                 onClick={handleSwap}
-                disabled={busy}
+                disabled={isExtracting}
                 className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-zomi-red transition hover:bg-white disabled:opacity-50"
                 aria-label="Swap languages"
                 title="Swap languages"
@@ -717,7 +776,7 @@ export default function App() {
                 value={tgtLang}
                 onChange={setTgtLang}
                 languages={availableLanguages}
-                disabled={busy}
+                disabled={isExtracting}
                 ariaLabel="The language to translate into"
                 align="right"
               />
@@ -796,7 +855,7 @@ export default function App() {
             <div className="border-b border-amber-200/70 bg-amber-50/80 px-4 py-3 text-xs text-amber-900">
               <p className="font-medium">{languageWarning.message}</p>
               <p className="mt-1">
-                Switch the source language or edit the text, then translate.
+                Switch the source language or edit the text.
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
                 {languageWarning.suggested_languages.map((lang) => (
@@ -866,7 +925,7 @@ export default function App() {
                   }
                 }}
                 placeholder="Type, paste, or upload a photo of text…"
-                disabled={busy}
+                disabled={isExtracting}
                 aria-label={`Text in ${langLabel(languages, srcLang)}`}
                 className="min-h-[160px] flex-1 resize-none border-0 bg-transparent px-4 py-2 text-[17px] leading-relaxed text-zomi-ink outline-none placeholder:text-stone-400 disabled:opacity-70 md:min-h-[240px]"
               />
@@ -881,7 +940,7 @@ export default function App() {
                       }
                     >
                       {inputAnalysis.chars === 0
-                        ? "Ctrl+Enter to translate"
+                        ? isExtracting ? "Reading…" : null
                         : inputAnalysis.overLimit
                           ? inputAnalysis.message
                           : null}
@@ -919,24 +978,6 @@ export default function App() {
                   />
                   Whole text at once
                 </label>
-                <button
-                  type="button"
-                  onClick={handleTranslate}
-                  disabled={!canTranslate}
-                  className="inline-flex shrink-0 items-center gap-2 rounded-full bg-zomi-red px-5 py-2.5 text-sm font-semibold text-white shadow-[0_6px_16px_-6px_rgb(190_0_0/0.6)] transition hover:bg-zomi-red-dark disabled:cursor-not-allowed disabled:bg-stone-300 disabled:shadow-none"
-                >
-                  {isTranslating && (
-                    <span
-                      className="stream-spinner inline-block h-3.5 w-3.5 rounded-full border-2 border-white/30 border-t-white"
-                      aria-hidden
-                    />
-                  )}
-                  {isTranslating
-                    ? "Translating…"
-                    : isExtracting
-                      ? "Reading…"
-                      : "Translate"}
-                </button>
               </div>
             </section>
 
@@ -1014,8 +1055,8 @@ export default function App() {
         </div>
 
         <p className="mt-2 px-1 text-xs text-zomi-muted">
-          Uploads and camera photos only extract the text. Edit it, then
-          translate. Up to {maxChars.toLocaleString()} characters at a time.
+          Uploads and camera photos only extract the text; it is translated as it appears, and again as you
+          edit it. Up to {maxChars.toLocaleString()} characters at a time.
         </p>
 
         <section className="mt-6 flex flex-wrap items-center gap-2">
