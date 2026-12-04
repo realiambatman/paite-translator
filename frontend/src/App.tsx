@@ -451,6 +451,10 @@ export default function App() {
     setOutputText(inputText);
   };
 
+  // Picking the language that is already on the other side swaps the two (never the same language on both sides).
+  const changeSrcLang = (code: LangCode) => (code === tgtLang ? handleSwap() : setSrcLang(code));
+  const changeTgtLang = (code: LangCode) => (code === srcLang ? handleSwap() : setTgtLang(code));
+
   const handleExample = (example: (typeof EXAMPLES)[number]) => {
     setInputText(example.text);
     setSrcLang(example.src);
@@ -560,7 +564,7 @@ export default function App() {
   };
 
   const handleUseSuggestedLanguage = (code: LangCode) => {
-    setSrcLang(code);
+    changeSrcLang(code);
     setLanguageWarning(null);
   };
 
@@ -755,7 +759,7 @@ export default function App() {
             <div className="flex min-w-0 flex-1 items-center gap-1">
               <LanguageSelect
                 value={srcLang}
-                onChange={setSrcLang}
+                onChange={changeSrcLang}
                 languages={availableLanguages}
                 disabled={isExtracting}
                 ariaLabel="The language your text is in"
@@ -774,7 +778,7 @@ export default function App() {
               </button>
               <LanguageSelect
                 value={tgtLang}
-                onChange={setTgtLang}
+                onChange={changeTgtLang}
                 languages={availableLanguages}
                 disabled={isExtracting}
                 ariaLabel="The language to translate into"
